@@ -1,0 +1,24 @@
+{
+  "name": "powertools-lan",
+  "version": "1.0.0",
+  "description": "Standalone zero-dependency read-only LAN dashboard for Agy Powertools",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "powertools-lan": "./bin/powertools-lan.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/powertools-lan.mjs",
+    "setup": "node ./bin/powertools-lan.mjs --setup"
+  },
+  "keywords": [
+    "agy-powertools",
+    "antigravity",
+    "lan-dashboard",
+    "readonly"
+  ],
+  "license": "MIT"
+}

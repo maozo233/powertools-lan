@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22252C"/>
+      <stop offset="100%" stop-color="#121418"/>
+    </linearGradient>
+    <linearGradient id="band" x1="66" y1="54" x2="190" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#84BDFF"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Clean borderless dark squircle base -->
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#bg)"/>
+
+  <!-- Top smooth gentle arch -->
+  <path d="M 66 78 Q 128 48 190 78" stroke="url(#band)" stroke-width="15" stroke-linecap="round"/>
+
+  <!-- Middle chevron band -->
+  <path d="M 74 120 L 116 95 Q 128 88 140 95 L 182 120" stroke="url(#band)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Taller, sharper white triangle A with crisp small rounded corners -->
+  <path d="M 86 202 Q 78 202 82 195 L 123 132 Q 128 124 133 132 L 174 195 Q 178 202 170 202 Z" stroke="#F4F6FA" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

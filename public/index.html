@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#f8f9fb" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <title>Antigravity · Powertools LAN</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link id="pt-live-css-link" rel="stylesheet" href="/api/powertools-live.css" />
+  <style id="pt-custom-css"></style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Left Sidebar: Antigravity-identical Project & Chat tree -->
+    <aside id="sidebar" class="sidebar" aria-label="Projects and Chats">
+      <div class="sidebar-header mobile-only-flex">
+        <div class="brand">
+          <svg class="brand-logo" width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" opacity="0.28"/>
+            <path d="M7.5 16.5L12 6.5L16.5 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M9.3 13.4H14.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span class="brand-title">Antigravity</span>
+          <span class="brand-pill" data-i18n="readonlyBadge">Read-Only</span>
+        </div>
+        <button id="sidebar-close-btn" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div id="session-list" class="session-list">
+        <div class="empty-hint" data-i18n="loading">加载中…</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span id="sse-status" class="sse-pill connecting">
+          <span class="sse-dot"></span>
+          <span id="sse-status-text">Live</span>
+          <span class="sse-sep">·</span>
+          <span data-i18n="readonlyBadge">Read-Only</span>
+        </span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-open-btn" class="icon-btn mobile-only" type="button" aria-label="Menu">☰</button>
+          <nav class="pt-tabs" role="tablist">
+            <button id="tab-progress" class="pt-tab active" role="tab" aria-selected="true" data-view="progress">
+              <span data-i18n="tabProgress">Progress</span>
+            </button>
+            <button id="tab-overview" class="pt-tab" role="tab" aria-selected="false" data-view="overview">
+              <span data-i18n="tabOverview">Overview</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="topbar-right">
+          <button id="pin-btn" class="icon-btn desktop-widget-only" type="button" title="窗口置顶" aria-label="Always on top" aria-pressed="false"></button>
+          <button id="mini-btn" class="icon-btn desktop-widget-only" type="button" title="切换小窗模式" aria-label="Mini mode" aria-pressed="false"></button>
+          <button id="window-close-btn" class="icon-btn desktop-widget-only" type="button" title="隐藏到系统托盘" aria-label="Close">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="content-scroll" id="content-scroll">
+        <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+        <!-- View 1: Active Tasks + Task Progress Card -->
+        <section id="view-progress" class="view-section">
+          <div class="agy-card" id="card-bg-tasks" hidden></div>
+          <div id="card-task-progress" class="agy-card task-progress-card"></div>
+        </section>
+
+        <!-- View 2: Overview (Quota Details, KPIs, Charts, + Local LAN Pairing at bottom) -->
+        <section id="view-overview" class="view-section" hidden>
+          <div class="overview-toolbar">
+            <div id="range-pills" class="range-pills"></div>
+            <div id="overview-meta" class="overview-meta"></div>
+          </div>
+          <div id="quota-cards-wrap" class="quota-cards-stack"></div>
+          <div id="overview-kpis" class="kpi-grid"></div>
+          <div class="agy-card" id="card-trend"></div>
+          <div class="grid-two">
+            <div class="agy-card" id="card-models"></div>
+            <div class="agy-card" id="card-projects"></div>
+          </div>
+          <div id="lan-overview-wrap" class="lan-overview-stack" hidden>
+            <div class="agy-card" id="card-lan-share"></div>
+            <div class="agy-card" id="card-lan-push"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast-corner" class="toast-corner" aria-live="polite"></div>
+  <button id="mini-exit-btn" class="mini-exit-btn" type="button" title="退出小窗模式" aria-label="Exit mini mode" hidden></button>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
