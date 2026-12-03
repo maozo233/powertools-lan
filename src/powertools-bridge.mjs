@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -446,27 +446,67 @@ export async function createPowertoolsBridge(config) {
     ].join('|');
   }
 
+  function detectWaitingFromTranscriptTail(conversationId) {
+    try {
+      const logPath = join(resolvedAppDataDir, 'brain', conversationId, '.system_generated', 'logs', 'transcript.jsonl');
+      if (!existsSync(logPath)) return null;
+      const st = statSync(logPath);
+      if (!st.size) return null;
+      const readLen = Math.min(st.size, 12288);
+      const buf = Buffer.allocUnsafe(readLen);
+      const fd = openSync(logPath, 'r');
+      try {
+        readSync(fd, buf, 0, readLen, st.size - readLen);
+      } finally {
+        closeSync(fd);
+      }
+      const lines = buf.toString('utf8').split(/\r?\n/).filter(l => l.trim().startsWith('{'));
+      if (!lines.length) return null;
+      const last = JSON.parse(lines[lines.length - 1]);
+      const stStr = String(last?.status || '').toUpperCase();
+      if (stStr.includes('WAIT') || stStr.includes('APPROV') || stStr === 'PENDING') {
+        return { waiting: true, toolName: last?.name || last?.type || 'approval' };
+      }
+      if (last?.type === 'PLANNER_RESPONSE' && Array.isArray(last?.tool_calls)) {
+        const ask = last.tool_calls.find(tc => tc?.name === 'ask_question');
+        if (ask) {
+          return { waiting: true, toolName: 'ask_question' };
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   function buildSyntheticExecution(conversationId, agyRow) {
     if (!agyRow) return null;
-    const isRunning = agyRow.status === 'CASCADE_RUN_STATUS_RUNNING';
+    const rawStatus = String(agyRow.status || '');
+    const isWaitingStatus = rawStatus.toUpperCase().includes('WAIT');
+    const isRunning = rawStatus === 'CASCADE_RUN_STATUS_RUNNING' || isWaitingStatus;
     const notFullyIdle = Boolean(agyRow.not_fully_idle);
     if (!isRunning && !notFullyIdle) return null;
     const turnStart = Number.isInteger(agyRow.last_user_input_step_index) && agyRow.last_user_input_step_index >= 0
       ? agyRow.last_user_input_step_index
       : 0;
+    const tailWait = (isRunning || notFullyIdle) ? detectWaitingFromTranscriptTail(conversationId) : null;
+    const waiting = isWaitingStatus || Boolean(tailWait?.waiting);
     return {
       conversationId,
       status: isRunning ? 2 : 1,
       turnStartStepIndex: turnStart,
       userTurnStartStepIndex: turnStart,
-      notFullyIdle
+      notFullyIdle,
+      live: waiting ? { waiting: true, toolName: tailWait?.toolName || 'approval' } : null
     };
   }
 
   function parseSessionCached(conversationId, agyRow = null) {
     const exec = buildSyntheticExecution(conversationId, agyRow);
     const isLiveRunning = Boolean(exec && (exec.status === 2 || exec.notFullyIdle));
-    const execKey = exec ? `${exec.status}:${exec.turnStartStepIndex}:${exec.notFullyIdle ? 1 : 0}` : 'idle';
+    const execKey = exec
+      ? `${exec.status}:${exec.turnStartStepIndex}:${exec.notFullyIdle ? 1 : 0}:${exec.live?.waiting ? 1 : 0}`
+      : 'idle';
     const stamp = `${sessionFilesStamp(conversationId)}|${execKey}`;
     const cached = sessionCache.get(conversationId);
     const now = Date.now();

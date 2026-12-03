@@ -21,15 +21,31 @@ const ICON_MINI_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 
 const orbCtrl = createProgressOrbController(44);
 
+const COLLAPSE_STORAGE_KEY = 'pt-lan-collapse-v1';
+
+function loadSavedCollapseState() {
+  try {
+    const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+const savedCollapse = loadSavedCollapseState();
+
 const state = {
   view: 'progress',
   isLocal: false,
   localInfo: null,
   lanIfaceIdx: 0,
-  toolsExpanded: true,
-  progressExpanded: true,
-  quotaExpanded: true,
-  activeTasksExpanded: true,
+  toolsExpanded: typeof savedCollapse?.toolsExpanded === 'boolean' ? savedCollapse.toolsExpanded : true,
+  progressExpanded: typeof savedCollapse?.progressExpanded === 'boolean' ? savedCollapse.progressExpanded : true,
+  quotaExpanded: typeof savedCollapse?.quotaExpanded === 'boolean' ? savedCollapse.quotaExpanded : true,
+  activeTasksExpanded: typeof savedCollapse?.activeTasksExpanded === 'boolean' ? savedCollapse.activeTasksExpanded : true,
   topMost: false,
   miniMode: false,
   prevTopMostBeforeMini: false,
@@ -42,7 +58,7 @@ const state = {
   sessions: [],
   projects: [],
   pinnedIds: [],
-  collapsedProjects: new Set(),
+  collapsedProjects: new Set(Array.isArray(savedCollapse?.collapsedProjects) ? savedCollapse.collapsedProjects.map(String) : []),
   activeSessionId: '',
   activeSession: null,
   quota: { buckets: [], groups: [] },
@@ -54,11 +70,25 @@ const state = {
   theme: 'auto',
   alertsEnabled: localStorage.getItem('pt-lan-alerts') !== '0',
   prevSessionStatus: new Map(),
+  prevSessionPhase: new Map(),
   audioCtx: null,
   authRequired: false
 };
 
 const $ = id => document.getElementById(id);
+
+function saveCollapseState() {
+  if (state.miniMode) return;
+  try {
+    localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify({
+      toolsExpanded: Boolean(state.toolsExpanded),
+      progressExpanded: Boolean(state.progressExpanded),
+      quotaExpanded: Boolean(state.quotaExpanded),
+      activeTasksExpanded: Boolean(state.activeTasksExpanded),
+      collapsedProjects: Array.from(state.collapsedProjects)
+    }));
+  } catch {}
+}
 
 function lang() {
   return resolveLang(state.settings?.language || 'zh-CN');
@@ -207,11 +237,13 @@ function playAlertTone(kind = 'complete', { forceTest = false } = {}) {
     const now = ctx.currentTime;
     const notes = kind === 'error'
       ? [{ f: 392, t: 0, d: 0.16 }, { f: 311, t: 0.18, d: 0.24 }]
-      : kind === 'start'
-        ? [{ f: 659.25, t: 0, d: 0.13 }]
-        : kind === 'test'
-          ? [{ f: 587.33, t: 0, d: 0.12 }]
-          : [{ f: 523.25, t: 0, d: 0.14 }, { f: 659.25, t: 0.12, d: 0.14 }, { f: 783.99, t: 0.24, d: 0.28 }];
+      : kind === 'waiting'
+        ? [{ f: 587.33, t: 0, d: 0.15 }, { f: 880, t: 0.14, d: 0.24 }]
+        : kind === 'start'
+          ? [{ f: 659.25, t: 0, d: 0.13 }]
+          : kind === 'test'
+            ? [{ f: 587.33, t: 0, d: 0.12 }]
+            : [{ f: 523.25, t: 0, d: 0.14 }, { f: 659.25, t: 0.12, d: 0.14 }, { f: 783.99, t: 0.24, d: 0.28 }];
     for (const n of notes) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -278,26 +310,75 @@ function showCornerToast(title, body = '', kind = 'info', anchorEl = null) {
   }, 2200);
 }
 
-// Push-down Toast (reserved exclusively for task completion / error alerts)
-function showToast(title, body = '', kind = 'complete') {
+const activeWaitingToasts = new Map();
+
+function dismissWaitingToast(conversationId) {
+  const slot = activeWaitingToasts.get(conversationId);
+  if (!slot) return;
+  activeWaitingToasts.delete(conversationId);
+  slot.classList.remove('visible');
+  slot.classList.add('leaving');
+  setTimeout(() => {
+    slot.remove();
+    scheduleFitHeight(40);
+  }, 390);
+}
+
+// Push-down Toast (reserved for task completion / error / persistent waiting-for-input alerts)
+function showToast(title, body = '', kind = 'complete', { persistent = false, conversationId = '' } = {}) {
   const stack = $('toast-stack');
-  if (!stack) return;
+  if (!stack) return null;
   const slot = document.createElement('div');
   slot.className = 'toast-slot';
-  slot.innerHTML = `<div class="toast-slot-inner"><div class="toast-item ${kind === 'error' ? 'error' : ''}"><span class="toast-title">${escapeHtml(title)}</span>${body ? `<span class="toast-sep">·</span><span class="toast-body">${escapeHtml(body)}</span>` : ''}</div></div>`;
-  stack.appendChild(slot);
+  const cls = kind === 'error' ? 'error' : (kind === 'waiting' ? 'waiting' : '');
+  const dotHtml = kind === 'waiting' ? '<span class="toast-dot-waiting" aria-hidden="true"></span>' : '';
+  slot.innerHTML = `<div class="toast-slot-inner"><div class="toast-item ${cls}" ${conversationId ? `style="cursor:pointer"` : ''}>${dotHtml}<span class="toast-title">${escapeHtml(title)}</span>${body ? `<span class="toast-sep">·</span><span class="toast-body">${escapeHtml(body)}</span>` : ''}</div></div>`;
+  if (conversationId) {
+    slot.querySelector('.toast-item')?.addEventListener('click', () => {
+      selectSession(conversationId);
+    });
+  }
+  if (persistent) {
+    stack.prepend(slot);
+  } else {
+    stack.appendChild(slot);
+  }
   requestAnimationFrame(() => {
     slot.classList.add('visible');
     scheduleFitHeight(0);
   });
-  setTimeout(() => {
-    slot.classList.remove('visible');
-    slot.classList.add('leaving');
+  if (!persistent) {
     setTimeout(() => {
-      slot.remove();
-      scheduleFitHeight(40);
-    }, 390);
-  }, 3800);
+      slot.classList.remove('visible');
+      slot.classList.add('leaving');
+      setTimeout(() => {
+        slot.remove();
+        scheduleFitHeight(40);
+      }, 390);
+    }, 3800);
+  }
+  return slot;
+}
+
+function notifyTaskWaiting(session) {
+  const id = session?.conversationId || '';
+  if (id && activeWaitingToasts.has(id)) return;
+  const isEn = lang() === 'en';
+  const title = isEn ? 'Needs Your Input' : '等待你的确认';
+  const body = session?.title || id;
+  const slot = showToast(title, body, 'waiting', { persistent: true, conversationId: id });
+  if (id && slot) activeWaitingToasts.set(id, slot);
+  playAlertTone('waiting');
+  triggerHaptics('waiting');
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
+      new Notification(title, {
+        body,
+        silent: true,
+        vibrate: [90, 50, 90]
+      });
+    }
+  } catch {}
 }
 
 function notifyTaskFinished(session, kind = 'complete') {
@@ -327,7 +408,9 @@ function trackSessionTransitions(sessions, allowAlert = true) {
 
   for (const s of sessions || []) {
     const prev = state.prevSessionStatus.get(s.conversationId);
+    const prevPhase = state.prevSessionPhase.get(s.conversationId);
     const cur = s.isRunning ? 'running' : s.status;
+    const curPhase = String(s.phase || '').toLowerCase();
     if (allowAlert && prev !== undefined) {
       if (!isRunStatus(prev) && isRunStatus(cur)) {
         started.push(s);
@@ -335,8 +418,16 @@ function trackSessionTransitions(sessions, allowAlert = true) {
         finished.push(s);
         notifyTaskFinished(s, cur);
       }
+      if (prevPhase !== undefined && prevPhase !== 'waiting' && curPhase === 'waiting') {
+        notifyTaskWaiting(s);
+      } else if (curPhase !== 'waiting' && activeWaitingToasts.has(s.conversationId)) {
+        dismissWaitingToast(s.conversationId);
+      }
+    } else if (curPhase !== 'waiting' && activeWaitingToasts.has(s.conversationId)) {
+      dismissWaitingToast(s.conversationId);
     }
     state.prevSessionStatus.set(s.conversationId, cur);
+    state.prevSessionPhase.set(s.conversationId, curPhase);
   }
 
   if (allowAlert && started.length > 0) {
@@ -489,6 +580,24 @@ function updateMiniExitBtn() {
     btn.hidden = true;
     return;
   }
+  if (document.body.classList.contains('pt-snap-bottom')) {
+    let cardTop = Infinity;
+    const vp = $('view-progress');
+    if (vp) {
+      vp.querySelectorAll('.agy-card').forEach(node => {
+        if (node.hidden || node.offsetParent === null) return;
+        const r = node.getBoundingClientRect();
+        if (r.height > 0 && r.top < cardTop) cardTop = r.top;
+      });
+    }
+    if (Number.isFinite(cardTop)) {
+      btn.style.setProperty('--mini-exit-top', `${Math.max(8, Math.round(cardTop - 40))}px`);
+      btn.style.setProperty('--mini-exit-side-top', `${Math.max(48, Math.round(cardTop))}px`);
+    }
+  } else {
+    btn.style.removeProperty('--mini-exit-top');
+    btn.style.removeProperty('--mini-exit-side-top');
+  }
   btn.hidden = false;
   btn.setAttribute('data-pos', chooseMiniExitPosition());
   btn.classList.toggle('visible', Boolean(state.pointerInsideWindow));
@@ -606,7 +715,9 @@ function enterMiniMode() {
     try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: true }); } catch {}
   }
   try { window.chrome?.webview?.postMessage({ type: 'setMiniMode', value: true }); } catch {}
+  state.pointerInsideWindow = false;
   updateMiniExitBtn();
+  scheduleMiniAutoCollapse();
   scheduleFitHeight(0, { forceAuto: true });
 }
 
@@ -869,6 +980,7 @@ function renderSidebarProjects() {
         state.collapsedProjects.delete(pid);
         playClickSound();
       }
+      saveCollapseState();
       group.classList.toggle('collapsed');
     });
   });
@@ -1157,6 +1269,7 @@ function renderTaskProgressCard() {
     `;
     const onToggleProg = () => {
       state.progressExpanded = !state.progressExpanded;
+      saveCollapseState();
       if (state.progressExpanded) playClickSound(); else playCloseSound();
       const head = $('tp-progress-toggle');
       const wrap = $('tp-main-collapse');
@@ -1174,6 +1287,7 @@ function renderTaskProgressCard() {
     $('tp-progress-toggle')?.addEventListener('click', onToggleProg);
     $('tp-tools-toggle')?.addEventListener('click', () => {
       state.toolsExpanded = !state.toolsExpanded;
+      saveCollapseState();
       if (state.toolsExpanded) playClickSound(); else playCloseSound();
       const btn = $('tp-tools-toggle');
       const wrap = $('tp-timeline-wrap');
@@ -1238,6 +1352,7 @@ function renderTaskProgressCard() {
   $('tp-quota-slot').innerHTML = compactQuotaHtml;
   $('tp-quota-toggle')?.addEventListener('click', () => {
     state.quotaExpanded = !state.quotaExpanded;
+    saveCollapseState();
     if (state.quotaExpanded) playClickSound(); else playCloseSound();
     const btn = $('tp-quota-toggle');
     const wrap = $('tp-quota-collapse');
@@ -1375,6 +1490,7 @@ function renderBackgroundTasks() {
 
   $('bg-tasks-toggle')?.addEventListener('click', () => {
     state.activeTasksExpanded = !state.activeTasksExpanded;
+    saveCollapseState();
     if (state.activeTasksExpanded) playClickSound(); else playCloseSound();
     const btn = $('bg-tasks-toggle');
     const wrap = $('bg-tasks-collapse');
@@ -1688,14 +1804,23 @@ let lastFitHeight = 0;
 let userManualHeightCap = null;
 let manualResizeActive = false;
 let manualResizeEndTimer = null;
+const WIDGET_DEFAULT_MAX_CSS_HEIGHT = 580;
 const WIDGET_MAX_CSS_HEIGHT = 720;
 const MINI_MAX_CSS_HEIGHT = 440;
 
-function resetManualHeightCap() {
-  userManualHeightCap = null;
+function syncSnapBottomCapCss() {
+  const cap = userManualHeightCap != null
+    ? Math.max(160, Math.min(WIDGET_MAX_CSS_HEIGHT, userManualHeightCap))
+    : WIDGET_DEFAULT_MAX_CSS_HEIGHT;
+  document.documentElement.style.setProperty('--pt-cap-h', `${Math.round(cap)}px`);
 }
 
-function computeDesiredWidgetHeight() {
+function resetManualHeightCap() {
+  userManualHeightCap = null;
+  syncSnapBottomCapCss();
+}
+
+function computeUnclampedContentHeight() {
   const sb = $('sidebar');
   if (state.miniMode) {
     const toastStack = $('toast-stack');
@@ -1714,26 +1839,24 @@ function computeDesiredWidgetHeight() {
       });
       contentH = toastH + activeSec.scrollHeight + pendingExpandDelta;
     }
-    // 48px top + 48px bottom transparent stage for smart edge exit button; cap card height & scroll internally
-    const desired = 96 + contentH;
-    return Math.min(MINI_MAX_CSS_HEIGHT, Math.ceil(desired));
+    return Math.ceil(96 + contentH);
+  }
+  if (sb && sb.classList.contains('open')) {
+    const listEl = $('session-list');
+    const footEl = sb.querySelector('.sidebar-footer');
+    const listH = listEl ? listEl.scrollHeight : 240;
+    const footH = footEl ? footEl.offsetHeight : 36;
+    return Math.max(220, Math.ceil(98 + listH + footH));
   }
   const topbar = document.querySelector('.topbar');
   const topbarH = topbar ? topbar.getBoundingClientRect().height : 46;
-  // 18px top + 10px gap + 22px bottom = 50px chrome buffer for unclipped shadows
-  let desired = topbarH + 50;
-  if (sb && sb.classList.contains('open')) {
-    const list = $('session-list');
-    const foot = sb.querySelector('.sidebar-footer');
-    const listH = list ? list.scrollHeight : 360;
-    const footH = foot ? foot.getBoundingClientRect().height : 36;
-    desired += Math.max(220, listH + footH + 16);
-  } else {
-    const toastStack = $('toast-stack');
-    const toastH = toastStack ? toastStack.scrollHeight : 0;
-    const activeSec = state.view === 'overview' ? $('view-overview') : $('view-progress');
-    if (activeSec) {
-      let pendingExpandDelta = 0;
+  let desired = topbarH + 51;
+  const toastStack = $('toast-stack');
+  const toastH = toastStack ? toastStack.scrollHeight : 0;
+  const activeSec = state.view === 'overview' ? $('view-overview') : $('view-progress');
+  if (activeSec && !activeSec.hidden) {
+    let pendingExpandDelta = 0;
+    if (state.view === 'progress') {
       activeSec.querySelectorAll('.tp-collapse-wrap:not(.collapsed)').forEach(wrap => {
         const inner = wrap.querySelector('.tp-collapse-inner');
         if (inner) {
@@ -1742,11 +1865,21 @@ function computeDesiredWidgetHeight() {
           if (fullH > curH) pendingExpandDelta += (fullH - curH);
         }
       });
-      desired += toastH + activeSec.scrollHeight + pendingExpandDelta + 12;
     }
+    desired += toastH + activeSec.scrollHeight + pendingExpandDelta + 2;
   }
-  const cap = userManualHeightCap != null ? Math.min(WIDGET_MAX_CSS_HEIGHT, userManualHeightCap) : WIDGET_MAX_CSS_HEIGHT;
-  return Math.min(cap, Math.ceil(desired));
+  return Math.max(160, Math.ceil(desired));
+}
+
+function computeDesiredWidgetHeight() {
+  const unclamped = computeUnclampedContentHeight();
+  if (state.miniMode) {
+    return Math.min(MINI_MAX_CSS_HEIGHT, unclamped);
+  }
+  const cap = userManualHeightCap != null
+    ? Math.max(160, Math.min(WIDGET_MAX_CSS_HEIGHT, userManualHeightCap))
+    : WIDGET_DEFAULT_MAX_CSS_HEIGHT;
+  return Math.min(cap, unclamped);
 }
 
 function isMiniAnyExpanded() {
@@ -1770,43 +1903,79 @@ function scheduleFitHeight(delayMs = 30, { forceAuto = false } = {}) {
     if (manualResizeActive) return;
     requestAnimationFrame(() => {
       try {
+        const unclamped = computeUnclampedContentHeight();
         const desired = computeDesiredWidgetHeight();
+        if (Math.abs(desired - lastFitHeight) <= 3 && !forceAuto) return;
         lastFitHeight = desired;
         window.chrome.webview.postMessage({
           type: 'fitHeight',
           height: desired,
+          maxHeight: unclamped,
           miniExpanded: isMiniAnyExpanded()
         });
       } catch {}
     });
   };
   if (delayMs <= 0) {
-    holdShrinkUntil = 0;
+    // Immediate single-shot fit: hold intermediate ResizeObserver ticks until the 380ms CSS animation finishes
+    holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + 420);
     runFit();
     return;
   }
-  // Peek immediately: if target height is larger than current, expand transparent window right away
-  try {
-    const peek = computeDesiredWidgetHeight();
-    if (peek > lastFitHeight) {
-      holdShrinkUntil = 0;
-      lastFitHeight = peek;
-      window.chrome.webview.postMessage({
-        type: 'fitHeight',
-        height: peek,
-        miniExpanded: isMiniAnyExpanded()
-      });
-    }
-  } catch {}
+  // Peek immediately: if target height is meaningfully larger than current (and not mid-vanish/closing), expand once and hold
+  if (Date.now() >= holdShrinkUntil) {
+    try {
+      const unclamped = computeUnclampedContentHeight();
+      const peek = computeDesiredWidgetHeight();
+      if (peek > lastFitHeight + 4) {
+        holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + 420);
+        lastFitHeight = peek;
+        window.chrome.webview.postMessage({
+          type: 'fitHeight',
+          height: peek,
+          maxHeight: unclamped,
+          miniExpanded: isMiniAnyExpanded()
+        });
+        return;
+      }
+    } catch {}
+  }
   const remainingHold = Math.max(0, holdShrinkUntil - Date.now());
   const effectiveDelay = Math.max(delayMs, remainingHold);
   fitHeightTimer = setTimeout(runFit, effectiveDelay);
+}
+
+let topbarFlipAnim = null;
+function glideTopbarByDelta(dy) {
+  if (!document.body.classList.contains('pt-snap-bottom')) return;
+  if (!Number.isFinite(dy) || Math.abs(dy) < 2) return;
+  const tb = document.querySelector('.topbar');
+  if (!tb || typeof tb.animate !== 'function') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+  try {
+    if (topbarFlipAnim) topbarFlipAnim.cancel();
+    topbarFlipAnim = tb.animate(
+      [
+        { transform: `translateY(${Math.round(dy)}px)` },
+        { transform: 'translateY(0px)' }
+      ],
+      {
+        duration: 320,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+      }
+    );
+    topbarFlipAnim.onfinish = () => { topbarFlipAnim = null; };
+    topbarFlipAnim.oncancel = () => { topbarFlipAnim = null; };
+  } catch {}
 }
 
 let viewSwitchTimer = null;
 function setView(viewName) {
   const next = viewName === 'overview' ? 'overview' : 'progress';
   const changed = state.view !== next;
+  if ($('sidebar')?.classList.contains('open')) {
+    closeMobileSidebar();
+  }
   const vp = $('view-progress');
   const vo = $('view-overview');
   $('tab-progress').classList.toggle('active', next === 'progress');
@@ -1816,7 +1985,6 @@ function setView(viewName) {
     vp.hidden = next !== 'progress';
     vo.hidden = next !== 'overview';
     if (next === 'overview' && state.isLocal) loadLocalLanInfo();
-    scheduleFitHeight(40);
     return;
   }
 
@@ -1829,15 +1997,54 @@ function setView(viewName) {
   fromEl.classList.remove('pt-view-enter', 'pt-view-vanish');
   void fromEl.offsetWidth;
   fromEl.classList.add('pt-view-vanish');
+  holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + 260);
+
+  // When bottom-snapped and switching to a potentially taller tab (e.g. Progress -> Overview),
+  // pre-expand the transparent top canvas during the 240ms vanish so topbar stays put (0px jump) until FLIP glide runs
+  const isSnapBottom = document.body.classList.contains('pt-snap-bottom') && !state.miniMode;
+  if (isSnapBottom && window.chrome?.webview && next === 'overview') {
+    const cap = userManualHeightCap != null
+      ? Math.max(160, Math.min(WIDGET_MAX_CSS_HEIGHT, userManualHeightCap))
+      : WIDGET_DEFAULT_MAX_CSS_HEIGHT;
+    if (lastFitHeight < cap - 4) {
+      lastFitHeight = cap;
+      try {
+        window.chrome.webview.postMessage({
+          type: 'fitHeight',
+          height: cap,
+          maxHeight: WIDGET_MAX_CSS_HEIGHT,
+          miniExpanded: false
+        });
+      } catch {}
+    }
+  }
 
   viewSwitchTimer = setTimeout(() => {
+    const tb = document.querySelector('.topbar');
+    const oldTop = (isSnapBottom && tb) ? tb.getBoundingClientRect().top : 0;
+
     fromEl.hidden = true;
     fromEl.classList.remove('pt-view-vanish');
     toEl.hidden = false;
     toEl.classList.remove('pt-view-enter', 'pt-view-vanish');
     void toEl.offsetWidth;
     toEl.classList.add('pt-view-enter');
-    scheduleFitHeight(0);
+
+    if (isSnapBottom && tb) {
+      const newTop = tb.getBoundingClientRect().top;
+      const dy = oldTop - newTop;
+      glideTopbarByDelta(dy);
+      const desiredNow = computeDesiredWidgetHeight();
+      if (desiredNow > lastFitHeight + 4) {
+        scheduleFitHeight(0);
+      } else if (newTop > oldTop + 2 || desiredNow < lastFitHeight - 4) {
+        scheduleFitHeight(340);
+      } else {
+        scheduleFitHeight(0);
+      }
+    } else {
+      scheduleFitHeight(0);
+    }
   }, 240);
 }
 
@@ -1854,15 +2061,28 @@ function closeMobileSidebar() {
 
   if (isWidget && wasOpen) {
     clearTimeout(sidebarCloseTimer);
+    holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + 330);
     sb.classList.remove('open');
     sb.classList.add('closing');
     sidebarCloseTimer = setTimeout(() => {
+      const isSnapBottom = document.body.classList.contains('pt-snap-bottom') && !state.miniMode;
+      const tb = document.querySelector('.topbar');
+      const oldTop = (isSnapBottom && tb) ? tb.getBoundingClientRect().top : 0;
+
       sb.classList.remove('closing');
-      scheduleFitHeight(20);
+      document.body.classList.remove('pt-sidebar-open');
+
+      if (isSnapBottom && tb) {
+        const newTop = tb.getBoundingClientRect().top;
+        glideTopbarByDelta(oldTop - newTop);
+        scheduleFitHeight(340);
+      } else {
+        scheduleFitHeight(0);
+      }
     }, 310);
   } else {
     sb.classList.remove('open', 'closing');
-    scheduleFitHeight(310);
+    document.body.classList.remove('pt-sidebar-open');
   }
 }
 
@@ -1877,16 +2097,32 @@ function openMobileSidebar() {
   clearTimeout(sidebarCloseTimer);
   sb.classList.remove('closing');
   const isWidget = document.body.classList.contains('pt-desktop-widget');
-  if (isWidget) {
-    $('content-scroll')?.classList.add('pt-panel-vanished');
-  }
+  const isSnapBottom = isWidget && document.body.classList.contains('pt-snap-bottom') && !state.miniMode;
+  const tb = document.querySelector('.topbar');
+  const oldTop = (isSnapBottom && tb) ? tb.getBoundingClientRect().top : 0;
+
   sb.classList.add('open');
   $('sidebar-open-btn')?.classList.add('active');
+  if (isWidget) {
+    if (isSnapBottom) {
+      const desiredH = computeDesiredWidgetHeight();
+      document.documentElement.style.setProperty('--pt-sidebar-body-h', `${Math.max(120, desiredH - 70)}px`);
+      document.documentElement.style.setProperty('--pt-sidebar-top', `${Math.max(74, Math.round(window.innerHeight - desiredH + 74))}px`);
+    }
+    document.body.classList.add('pt-sidebar-open');
+    $('content-scroll')?.classList.add('pt-panel-vanished');
+  }
   const bd = $('sidebar-backdrop');
   if (bd && !isWidget) {
     bd.hidden = false;
   }
-  scheduleFitHeight(0);
+  if (isWidget) {
+    scheduleFitHeight(0);
+    if (isSnapBottom && tb) {
+      const newTop = tb.getBoundingClientRect().top;
+      glideTopbarByDelta(oldTop - newTop);
+    }
+  }
 }
 
 async function apiGet(url) {
@@ -1991,6 +2227,14 @@ function connectSse() {
         const prog = data.session.progress;
         const match = (state.sessions || []).find(x => x.conversationId === data.session.conversationId);
         if (match && prog) {
+          const prevPhase = state.prevSessionPhase.get(data.session.conversationId);
+          const nextPhase = String(prog.phase || '').toLowerCase();
+          if (prevPhase !== undefined && prevPhase !== 'waiting' && nextPhase === 'waiting') {
+            notifyTaskWaiting(match);
+          } else if (nextPhase !== 'waiting' && activeWaitingToasts.has(data.session.conversationId)) {
+            dismissWaitingToast(data.session.conversationId);
+          }
+          state.prevSessionPhase.set(data.session.conversationId, nextPhase);
           match.status = prog.status || match.status;
           match.isRunning = prog.status === 'running' || prog.status === 'canceling';
           match.phase = prog.phase || '';
@@ -2183,6 +2427,7 @@ async function bootstrap() {
     renderQuotaCards();
     renderOverviewView();
     connectSse();
+    scheduleFitHeight(0);
   } catch (err) {
     if (err.message !== 'AUTH_REQUIRED') {
       state.sseState = 'error';
@@ -2242,14 +2487,18 @@ $('sidebar-backdrop')?.addEventListener('click', () => {
   playCloseSound();
   closeMobileSidebar();
 });
+let windowCloseTimer = null;
 $('window-close-btn')?.addEventListener('click', () => {
   playCloseSound();
+  cancelMiniAutoCollapse();
+  clearTimeout(windowCloseTimer);
   const shell = document.querySelector('.app-shell');
   if (shell) {
     shell.classList.remove('pt-app-entering');
     shell.classList.add('pt-app-closing');
   }
-  setTimeout(() => {
+  windowCloseTimer = setTimeout(() => {
+    windowCloseTimer = null;
     try { window.chrome?.webview?.postMessage({ type: 'close' }); } catch {}
   }, 300);
 });
@@ -2352,16 +2601,37 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
         left: Number(msg.left) || 0
       };
       updateMiniExitBtn();
+    } else if (msg.type === 'snapEdge') {
+      document.body.classList.toggle('pt-snap-bottom', msg.v === 'bottom');
+      syncSnapBottomCapCss();
+    } else if (msg.type === 'resizeEnd') {
+      clearTimeout(manualResizeEndTimer);
+      if (manualResizeActive && Number.isFinite(Number(msg.height)) && Number(msg.height) >= 160) {
+        userManualHeightCap = Number(msg.height);
+        syncSnapBottomCapCss();
+      }
+      manualResizeActive = false;
+      updateScrollFadeMasks();
+      // Immediately trim any excess transparent height if window is taller than real visible content
+      scheduleFitHeight(0);
     } else if (msg.type === 'dragEnd') {
       isHostDragging = false;
       suppressClickUntil = Date.now() + 260;
     } else if (msg.type === 'windowShown') {
+      clearTimeout(windowCloseTimer);
+      windowCloseTimer = null;
       const shell = document.querySelector('.app-shell');
       if (shell) {
         shell.classList.remove('pt-app-closing');
-        shell.classList.remove('pt-app-entering');
-        void shell.offsetWidth;
-        shell.classList.add('pt-app-entering');
+        if (msg.fromHidden !== false) {
+          shell.classList.remove('pt-app-entering');
+          void shell.offsetWidth;
+          shell.classList.add('pt-app-entering');
+        }
+      }
+      if (state.miniMode) {
+        cancelMiniAutoCollapse();
+        if (!state.pointerInsideWindow) scheduleMiniAutoCollapse();
       }
       scheduleFitHeight(0);
     }
@@ -2530,7 +2800,13 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
           manualResizeActive = false;
         }, 600);
       }
-      try { window.chrome.webview.postMessage({ type: 'resize', dir: hit.dir }); } catch {}
+      try {
+        window.chrome.webview.postMessage({
+          type: 'resize',
+          dir: hit.dir,
+          maxHeight: computeUnclampedContentHeight()
+        });
+      } catch {}
       return;
     }
     // Allow drag-after-threshold anywhere except text inputs, selects, links, and explicit no-drag controls
@@ -2550,19 +2826,12 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
   $('content-scroll')?.addEventListener('scroll', updateScrollFadeMasks, { passive: true });
   window.addEventListener('resize', () => {
     updateScrollFadeMasks();
-    if (manualResizeActive) {
+    if (manualResizeActive && !document.body.classList.contains('pt-snap-bottom')) {
       clearTimeout(manualResizeEndTimer);
       userManualHeightCap = window.innerHeight;
       lastFitHeight = window.innerHeight;
       manualResizeEndTimer = setTimeout(() => {
         manualResizeActive = false;
-        // If user dragged taller than or equal to full content height, resume auto-fit
-        const savedCap = userManualHeightCap;
-        userManualHeightCap = null;
-        const natural = computeDesiredWidgetHeight();
-        if (savedCap < natural - 8) {
-          userManualHeightCap = savedCap;
-        }
       }, 260);
     }
   }, { passive: true });
@@ -2572,15 +2841,16 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     const ro = new ResizeObserver(() => {
       scheduleFitHeight(80);
       updateScrollFadeMasks();
+      if (state.miniMode) updateMiniExitBtn();
     });
     const vp = $('view-progress');
     const vo = $('view-overview');
-    const sl = $('session-list');
     const ts = $('toast-stack');
+    const sl = $('session-list');
     if (vp) ro.observe(vp);
     if (vo) ro.observe(vo);
-    if (sl) ro.observe(sl);
     if (ts) ro.observe(ts);
+    if (sl) ro.observe(sl);
   }
   requestAnimationFrame(updateScrollFadeMasks);
 }
@@ -2594,16 +2864,19 @@ window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change'
   const smoothers = new WeakMap();
   function attachSmoothWheel(el) {
     if (!el || smoothers.has(el)) return;
-    const st = { target: el.scrollTop, raf: 0 };
+    const st = { target: el.scrollTop, current: el.scrollTop, raf: 0 };
     smoothers.set(el, st);
     const step = () => {
-      const diff = st.target - el.scrollTop;
-      if (Math.abs(diff) < 0.6) {
+      const diff = st.target - st.current;
+      if (Math.abs(diff) < 0.75) {
+        st.current = st.target;
         el.scrollTop = st.target;
         st.raf = 0;
         return;
       }
-      el.scrollTop += diff * 0.16;
+      const delta = Math.sign(diff) * Math.max(1, Math.abs(diff) * 0.16);
+      st.current = Math.abs(delta) >= Math.abs(diff) ? st.target : (st.current + delta);
+      el.scrollTop = st.current;
       st.raf = requestAnimationFrame(step);
     };
     el.addEventListener('wheel', e => {
@@ -2612,7 +2885,10 @@ window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change'
       const maxScroll = el.scrollHeight - el.clientHeight;
       if (maxScroll <= 0) return;
       e.preventDefault();
-      if (!st.raf) st.target = el.scrollTop;
+      if (!st.raf) {
+        st.current = el.scrollTop;
+        st.target = el.scrollTop;
+      }
       const deltaPx = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY);
       st.target = Math.max(0, Math.min(maxScroll, st.target + deltaPx * 0.5));
       if (!st.raf) st.raf = requestAnimationFrame(step);
