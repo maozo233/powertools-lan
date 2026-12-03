@@ -561,12 +561,12 @@ let miniIdleDimTimer = null;
 function chooseMiniExitPosition() {
   const m = state.screenMargins || {};
   const NEED = 44;
-  // Priority: top -> right -> bottom -> left
-  if ((m.top ?? 200) >= NEED) return 'top';
+  // Priority: right -> left -> top -> bottom (prefer horizontal sides so top/bottom status bars never crowd the card)
   if ((m.right ?? 200) >= NEED) return 'right';
-  if ((m.bottom ?? 200) >= NEED) return 'bottom';
   if ((m.left ?? 200) >= NEED) return 'left';
-  return 'top';
+  if ((m.top ?? 200) >= NEED) return 'top';
+  if ((m.bottom ?? 200) >= NEED) return 'bottom';
+  return 'left';
 }
 
 function updateMiniExitBtn() {
