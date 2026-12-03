@@ -123,10 +123,73 @@ namespace PowertoolsLan
         public static extern bool SetForegroundWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
+        public const uint ASFW_ANY = 0xFFFFFFFF;
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
+        public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
         public const int SW_HIDE = 0;
         public const int SW_SHOW = 5;
+        public const int SW_RESTORE = 9;
+
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+        private const uint SWP_SHOWWINDOW = 0x0040;
+
+        public static void ForceForeground(IntPtr hwnd, bool isTopMost)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            try
+            {
+                if (IsIconic(hwnd))
+                    ShowWindow(hwnd, SW_RESTORE);
+
+                IntPtr fg = GetForegroundWindow();
+                uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+                uint curThread = GetCurrentThreadId();
+                bool attached = false;
+                if (fgThread != 0 && fgThread != curThread)
+                {
+                    attached = AttachThreadInput(curThread, fgThread, true);
+                }
+                try
+                {
+                    if (!isTopMost)
+                    {
+                        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                    }
+                    else
+                    {
+                        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                    }
+                    SetForegroundWindow(hwnd);
+                }
+                finally
+                {
+                    if (attached)
+                        AttachThreadInput(curThread, fgThread, false);
+                }
+            }
+            catch { }
+        }
 
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
@@ -219,6 +282,33 @@ namespace PowertoolsLan
             }
             return Icon.FromHandle(bmp.GetHicon());
         }
+
+        public static Icon CreateTrayIcon()
+        {
+            using var bmp = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+
+                // Bold monochrome white line-art: large full-bleed LAN signal arcs + notched Antigravity delta triangle
+                using (var outerArc = new Pen(Color.White, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(outerArc, 1.5f, 2.0f, 29.0f, 26.0f, 222f, 96f);
+
+                using (var innerArc = new Pen(Color.White, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(innerArc, 7.5f, 8.2f, 17.0f, 15.5f, 222f, 96f);
+
+                using (var tri = new Pen(Color.White, 4.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    // Bold notched Antigravity triangle silhouette
+                    g.DrawLine(tri, 16.0f, 14.5f, 5.2f, 29.2f);
+                    g.DrawLine(tri, 16.0f, 14.5f, 26.8f, 29.2f);
+                    g.DrawLine(tri, 5.2f, 29.2f, 20.2f, 29.2f);
+                }
+            }
+            return Icon.FromHandle(bmp.GetHicon());
+        }
     }
 
     internal class MainForm : Form
@@ -233,12 +323,85 @@ namespace PowertoolsLan
         private bool _miniWasExpanded;
         private bool _miniDraggedWhileExpanded;
         private double _normalMinWidthCss = 420.0;
+        private double _maxContentHeightCss = 720.0;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
 
         private enum SnapH { None, Left, Right }
         private enum SnapV { None, Top, Bottom }
 
         private SnapH _snapH = SnapH.None;
         private SnapV _snapV = SnapV.None;
+        private bool _hasSavedLocation;
+        private bool _savedNormalTopMost;
+
+        private static string GetWindowStatePath()
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "PowertoolsLAN");
+            return Path.Combine(dir, "window-state.json");
+        }
+
+        private void SaveWindowState()
+        {
+            try
+            {
+                if (IsDisposed || WindowState == FormWindowState.Minimized) return;
+                string path = GetWindowStatePath();
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                int saveW = (_miniMode && _normalBoundsBeforeMini.HasValue) ? _normalBoundsBeforeMini.Value.Width : Width;
+                int saveH = (_miniMode && _normalBoundsBeforeMini.HasValue) ? _normalBoundsBeforeMini.Value.Height : Height;
+                bool saveTopMost = _miniMode ? _savedNormalTopMost : TopMost;
+                string sh = _snapH == SnapH.Left ? "left" : (_snapH == SnapH.Right ? "right" : "none");
+                string sv = _snapV == SnapV.Top ? "top" : (_snapV == SnapV.Bottom ? "bottom" : "none");
+                string json = string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    "{{\"x\":{0},\"y\":{1},\"w\":{2},\"h\":{3},\"snapH\":\"{4}\",\"snapV\":\"{5}\",\"topMost\":{6}}}",
+                    Left, Top, saveW, saveH, sh, sv, saveTopMost ? "true" : "false");
+                File.WriteAllText(path, json);
+            }
+            catch { }
+        }
+
+        private void LoadWindowState()
+        {
+            try
+            {
+                string path = GetWindowStatePath();
+                if (!File.Exists(path)) return;
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                var root = doc.RootElement;
+                int x = root.TryGetProperty("x", out var xp) && xp.TryGetInt32(out int xv) ? xv : Left;
+                int y = root.TryGetProperty("y", out var yp) && yp.TryGetInt32(out int yv) ? yv : Top;
+                int w = root.TryGetProperty("w", out var wp) && wp.TryGetInt32(out int wv) ? wv : Width;
+                int h = root.TryGetProperty("h", out var hp) && hp.TryGetInt32(out int hv) ? hv : Height;
+                string sh = root.TryGetProperty("snapH", out var shp) ? shp.GetString() : "none";
+                string sv = root.TryGetProperty("snapV", out var svp) ? svp.GetString() : "none";
+                _snapH = sh == "left" ? SnapH.Left : (sh == "right" ? SnapH.Right : SnapH.None);
+                _snapV = sv == "top" ? SnapV.Top : (sv == "bottom" ? SnapV.Bottom : SnapV.None);
+                if (root.TryGetProperty("topMost", out var tp) && (tp.ValueKind == JsonValueKind.True || tp.ValueKind == JsonValueKind.False))
+                {
+                    _savedNormalTopMost = tp.GetBoolean();
+                    if (TopMost != _savedNormalTopMost) TopMost = _savedNormalTopMost;
+                }
+
+                w = Math.Max(GetMinWidthPhys(false), w);
+                h = Math.Max(MinimumSize.Height, h);
+                Point clamped = ComputeAnchoredLocation(x, y, w, h);
+                StartPosition = FormStartPosition.Manual;
+                SetBounds(clamped.X, clamped.Y, w, h);
+                _hasSavedLocation = true;
+            }
+            catch { }
+        }
 
         // Custom host drag & smooth edge snap/bounce
         private System.Windows.Forms.Timer _dragTimer;
@@ -265,6 +428,11 @@ namespace PowertoolsLan
             {
                 TopMost = value;
             }
+            if (!_miniMode)
+            {
+                _savedNormalTopMost = TopMost;
+                SaveWindowState();
+            }
             TopMostChanged?.Invoke(TopMost);
             PostWebMessage("{\"type\":\"topMost\",\"value\":" + (TopMost ? "true" : "false") + "}");
         }
@@ -279,13 +447,21 @@ namespace PowertoolsLan
             catch { }
         }
 
+        private const double NormalModeZoom = 0.95;
+
+        private double GetEffectiveScale(bool forMini)
+        {
+            return (DeviceDpi / 96.0) * (forMini ? 1.0 : NormalModeZoom);
+        }
+
         private void GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out double scale)
         {
             scale = DeviceDpi / 96.0;
-            padL = (int)Math.Round((_miniMode ? 48.0 : 20.0) * scale);
-            padR = (int)Math.Round((_miniMode ? 48.0 : 20.0) * scale);
-            padT = (int)Math.Round((_miniMode ? 48.0 : 18.0) * scale);
-            padB = (int)Math.Round((_miniMode ? 48.0 : 22.0) * scale);
+            double cssScale = GetEffectiveScale(_miniMode);
+            padL = (int)Math.Round((_miniMode ? 48.0 : 20.0) * cssScale);
+            padR = (int)Math.Round((_miniMode ? 48.0 : 20.0) * cssScale);
+            padT = (int)Math.Round((_miniMode ? 48.0 : 18.0) * cssScale);
+            padB = (int)Math.Round((_miniMode ? 48.0 : 22.0) * cssScale);
         }
 
         private void GetWorkingAreaLimits(int x, int y, int width, int height, out int minX, out int maxX, out int minY, out int maxY, out double scale)
@@ -337,6 +513,43 @@ namespace PowertoolsLan
             }
         }
 
+        private void SyncWebViewBounds()
+        {
+            if (_webView == null || _webView.IsDisposed) return;
+            int w = ClientSize.Width;
+            int h = ClientSize.Height;
+            if (w <= 0 || h <= 0) return;
+
+            if (_snapV == SnapV.Bottom)
+            {
+                double cssScale = GetEffectiveScale(_miniMode);
+                var wa = Screen.FromHandle(Handle).WorkingArea;
+                int stageCss = _miniMode ? 440 : 720;
+                int stageH = Math.Min((int)Math.Ceiling(stageCss * cssScale), Math.Max(h, wa.Height - 24));
+                stageH = Math.Max(h, stageH);
+                int topOffset = h - stageH;
+                if (_webView.Left != 0 || _webView.Top != topOffset || _webView.Width != w || _webView.Height != stageH)
+                {
+                    _webView.SetBounds(0, topOffset, w, stageH);
+                }
+            }
+            else
+            {
+                if (_webView.Left != 0 || _webView.Top != 0 || _webView.Width != w || _webView.Height != h)
+                {
+                    _webView.SetBounds(0, 0, w, h);
+                }
+            }
+        }
+
+        private void SendSnapEdge()
+        {
+            SyncWebViewBounds();
+            string h = _snapH == SnapH.Left ? "left" : (_snapH == SnapH.Right ? "right" : "none");
+            string v = _snapV == SnapV.Top ? "top" : (_snapV == SnapV.Bottom ? "bottom" : "none");
+            PostWebMessage("{\"type\":\"snapEdge\",\"h\":\"" + h + "\",\"v\":\"" + v + "\"}");
+        }
+
         private void BounceBackToWorkingArea()
         {
             GetWorkingAreaLimits(Left, Top, Width, Height, out int minX, out int maxX, out int minY, out int maxY, out double scale);
@@ -381,9 +594,11 @@ namespace PowertoolsLan
             }
 
             Point target = new Point(cx, cy);
+            SendSnapEdge();
             if (target.X == Left && target.Y == Top)
             {
                 SendScreenMargins();
+                SaveWindowState();
                 return;
             }
             _bounceStart = Location;
@@ -406,6 +621,7 @@ namespace PowertoolsLan
                         _bounceTimer.Stop();
                         SetBounds(_bounceTarget.X, _bounceTarget.Y, Width, Height, BoundsSpecified.Location);
                         SendScreenMargins();
+                        SaveWindowState();
                     }
                 };
             }
@@ -465,13 +681,14 @@ namespace PowertoolsLan
             try
             {
                 if (_webView?.CoreWebView2 == null) return;
-                GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out double scale);
+                GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out _);
+                double cssScale = GetEffectiveScale(_miniMode);
                 var wa = Screen.FromHandle(Handle).WorkingArea;
 
-                double availTop = (Top + padT - wa.Top) / scale;
-                double availRight = (wa.Right - (Right - padR)) / scale;
-                double availBottom = (wa.Bottom - (Bottom - padB)) / scale;
-                double availLeft = (Left + padL - wa.Left) / scale;
+                double availTop = (Top + padT - wa.Top) / cssScale;
+                double availRight = (wa.Right - (Right - padR)) / cssScale;
+                double availBottom = (wa.Bottom - (Bottom - padB)) / cssScale;
+                double availLeft = (Left + padL - wa.Left) / cssScale;
 
                 string json = string.Format(
                     System.Globalization.CultureInfo.InvariantCulture,
@@ -484,17 +701,18 @@ namespace PowertoolsLan
 
         private int GetMinWidthPhys(bool forMini)
         {
-            double scale = DeviceDpi / 96.0;
+            double cssScale = GetEffectiveScale(forMini);
             double cssMin = forMini ? 340.0 : Math.Max(420.0, _normalMinWidthCss);
-            return (int)Math.Ceiling(cssMin * scale);
+            return (int)Math.Ceiling(cssMin * cssScale);
         }
 
         private void UpdateMinimumWidth()
         {
             int minW = GetMinWidthPhys(_miniMode);
-            if (MinimumSize.Width != minW)
+            int minH = _miniMode ? 110 : (int)Math.Ceiling(160.0 * GetEffectiveScale(false));
+            if (MinimumSize.Width != minW || MinimumSize.Height != minH)
             {
-                MinimumSize = new Size(minW, 110);
+                MinimumSize = new Size(minW, minH);
             }
             if (!_miniMode && Width < minW)
             {
@@ -531,12 +749,14 @@ namespace PowertoolsLan
                 nextH = Height;
 
                 // Align to nearest horizontal edge (if closer to right edge, keep right card border aligned)
-                int oldPadL = (int)Math.Round(20.0 * scale);
-                int oldPadR = (int)Math.Round(20.0 * scale);
-                int oldPadT = (int)Math.Round(18.0 * scale);
-                int newPadL = (int)Math.Round(48.0 * scale);
-                int newPadR = (int)Math.Round(48.0 * scale);
-                int newPadT = (int)Math.Round(48.0 * scale);
+                double normScale = GetEffectiveScale(false);
+                double miniScale = GetEffectiveScale(true);
+                int oldPadL = (int)Math.Round(20.0 * normScale);
+                int oldPadR = (int)Math.Round(20.0 * normScale);
+                int oldPadT = (int)Math.Round(18.0 * normScale);
+                int newPadL = (int)Math.Round(48.0 * miniScale);
+                int newPadR = (int)Math.Round(48.0 * miniScale);
+                int newPadT = (int)Math.Round(48.0 * miniScale);
 
                 int availLeft = (Left + oldPadL) - wa.Left;
                 int availRight = wa.Right - (Right - oldPadR);
@@ -553,21 +773,24 @@ namespace PowertoolsLan
                 _miniDraggedWhileExpanded = false;
 
                 // Restore full normal window width & height (never narrower than topbar minimum width)
+                double normScale = GetEffectiveScale(false);
+                double miniScale = GetEffectiveScale(true);
                 int normalMinW = GetMinWidthPhys(false);
-                MinimumSize = new Size(normalMinW, 110);
+                int normalMinH = (int)Math.Ceiling(160.0 * normScale);
+                MinimumSize = new Size(normalMinW, normalMinH);
                 nextW = _normalBoundsBeforeMini.HasValue
                     ? Math.Max(normalMinW, _normalBoundsBeforeMini.Value.Width)
-                    : Math.Max(normalMinW, Width - (int)Math.Round(56.0 * scale));
+                    : Math.Max(normalMinW, (int)Math.Round(440.0 * scale));
                 nextH = _normalBoundsBeforeMini.HasValue
-                    ? Math.Max(MinimumSize.Height, _normalBoundsBeforeMini.Value.Height)
-                    : Height;
+                    ? Math.Max(normalMinH, _normalBoundsBeforeMini.Value.Height)
+                    : Math.Max(normalMinH, (int)Math.Round(555.0 * scale));
 
-                int oldPadL = (int)Math.Round(48.0 * scale);
-                int oldPadR = (int)Math.Round(48.0 * scale);
-                int oldPadT = (int)Math.Round(48.0 * scale);
-                int newPadL = (int)Math.Round(20.0 * scale);
-                int newPadR = (int)Math.Round(20.0 * scale);
-                int newPadT = (int)Math.Round(18.0 * scale);
+                int oldPadL = (int)Math.Round(48.0 * miniScale);
+                int oldPadR = (int)Math.Round(48.0 * miniScale);
+                int oldPadT = (int)Math.Round(48.0 * miniScale);
+                int newPadL = (int)Math.Round(20.0 * normScale);
+                int newPadR = (int)Math.Round(20.0 * normScale);
+                int newPadT = (int)Math.Round(18.0 * normScale);
 
                 int availLeft = (Left + oldPadL) - wa.Left;
                 int availRight = wa.Right - (Right - oldPadR);
@@ -583,7 +806,9 @@ namespace PowertoolsLan
             // (ShowInTaskbar recreates the HWND and corrupts WebView2 DWM alpha transparency causing white strips)
             NativeDwm.ShowWindow(Handle, NativeDwm.SW_HIDE);
             NativeDwm.SetHideFromAltTab(Handle, enable);
+            try { if (_webView != null) _webView.ZoomFactor = enable ? 1.0 : NormalModeZoom; } catch { }
             SetBounds(clamped.X, clamped.Y, nextW, nextH);
+            SyncWebViewBounds();
             NativeDwm.EnableTransparentComposition(Handle);
             NativeDwm.ShowWindow(Handle, NativeDwm.SW_SHOW);
             Invalidate(true);
@@ -593,7 +818,8 @@ namespace PowertoolsLan
             {
                 BringToFront();
                 Activate();
-                NativeDwm.SetForegroundWindow(Handle);
+                NativeDwm.ForceForeground(Handle, TopMost);
+                try { _webView?.Focus(); } catch { }
             }
             SendScreenMargins();
         }
@@ -605,14 +831,16 @@ namespace PowertoolsLan
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(460, 620);
-            MinimumSize = new Size(360, 110);
+            Size = new Size(440, 555);
+            MinimumSize = new Size(400, 152);
             BackColor = Color.Black;
             SetStyle(ControlStyles.ResizeRedraw, true);
 
             _webView = new WebView2
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.None,
+                Location = Point.Empty,
+                Size = ClientSize,
                 DefaultBackgroundColor = Color.Transparent
             };
             Controls.Add(_webView);
@@ -621,12 +849,19 @@ namespace PowertoolsLan
             {
                 NativeDwm.EnableTransparentComposition(Handle);
                 UpdateMinimumWidth();
+                if (!_hasSavedLocation) LoadWindowState();
+                SyncWebViewBounds();
             };
             Shown += async (s, e) => await EnsureWebViewInitializedAsync();
             LocationChanged += (s, e) => SendScreenMargins();
-            SizeChanged += (s, e) => SendScreenMargins();
+            SizeChanged += (s, e) =>
+            {
+                SyncWebViewBounds();
+                SendScreenMargins();
+            };
             FormClosing += (s, e) =>
             {
+                SaveWindowState();
                 if (!_allowClose && e.CloseReason == CloseReason.UserClosing)
                 {
                     e.Cancel = true;
@@ -643,7 +878,50 @@ namespace PowertoolsLan
         protected override void WndProc(ref Message m)
         {
             const int WM_NCHITTEST = 0x0084;
+            const int WM_SIZING = 0x0214;
+            const int WM_EXITSIZEMOVE = 0x0232;
             const int grip = 6;
+            if (m.Msg == WM_SIZING)
+            {
+                base.WndProc(ref m);
+                try
+                {
+                    var rect = Marshal.PtrToStructure<RECT>(m.LParam);
+                    double cssScale = GetEffectiveScale(_miniMode);
+                    var wa = Screen.FromHandle(Handle).WorkingArea;
+                    double capCss = Math.Min(_miniMode ? 440.0 : 720.0, _maxContentHeightCss > 0 ? _maxContentHeightCss : 720.0);
+                    int maxH = Math.Min((int)Math.Ceiling(capCss * cssScale), Math.Max(320, wa.Height - 24));
+                    maxH = Math.Max(MinimumSize.Height, maxH);
+                    int curH = rect.Bottom - rect.Top;
+                    if (curH > maxH)
+                    {
+                        int edge = m.WParam.ToInt32();
+                        // WMSZ_TOP (3), WMSZ_TOPLEFT (4), WMSZ_TOPRIGHT (5)
+                        if (edge == 3 || edge == 4 || edge == 5)
+                            rect.Top = rect.Bottom - maxH;
+                        else
+                            rect.Bottom = rect.Top + maxH;
+                        Marshal.StructureToPtr(rect, m.LParam, true);
+                        m.Result = (IntPtr)1;
+                    }
+                }
+                catch { }
+                return;
+            }
+            if (m.Msg == WM_EXITSIZEMOVE)
+            {
+                base.WndProc(ref m);
+                SyncWebViewBounds();
+                SaveWindowState();
+                double cssScale = GetEffectiveScale(_miniMode);
+                double cssH = Math.Round(ClientSize.Height / cssScale);
+                PostWebMessage(string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    "{{\"type\":\"resizeEnd\",\"height\":{0:F0}}}",
+                    cssH));
+                SendScreenMargins();
+                return;
+            }
             if (m.Msg == WM_NCHITTEST)
             {
                 base.WndProc(ref m);
@@ -683,12 +961,22 @@ namespace PowertoolsLan
 
         public void ShowAndFocus()
         {
-            if (!Visible) Show();
-            if (WindowState == FormWindowState.Minimized)
+            bool wasHidden = !Visible || WindowState == FormWindowState.Minimized || NativeDwm.IsIconic(Handle);
+            if (!Visible)
+            {
+                Show();
+                NativeDwm.EnableTransparentComposition(Handle);
+            }
+            if (WindowState == FormWindowState.Minimized || NativeDwm.IsIconic(Handle))
+            {
                 WindowState = FormWindowState.Normal;
-            Activate();
+                NativeDwm.ShowWindow(Handle, NativeDwm.SW_RESTORE);
+            }
             BringToFront();
-            PostWebMessage("{\"type\":\"windowShown\"}");
+            Activate();
+            NativeDwm.ForceForeground(Handle, TopMost);
+            try { _webView?.Focus(); } catch { }
+            PostWebMessage("{\"type\":\"windowShown\",\"fromHidden\":" + (wasHidden ? "true" : "false") + "}");
             PostWebMessage("{\"type\":\"topMost\",\"value\":" + (TopMost ? "true" : "false") + "}");
         }
 
@@ -714,6 +1002,7 @@ namespace PowertoolsLan
                 settings.AreDevToolsEnabled = true;
                 settings.IsZoomControlEnabled = false;
 
+                _webView.ZoomFactor = _miniMode ? 1.0 : NormalModeZoom;
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
                 _webView.CoreWebView2.Navigate(_url);
             }
@@ -741,7 +1030,11 @@ namespace PowertoolsLan
                 }
                 else if (msgType == "close")
                 {
-                    BeginInvoke((Action)(() => Hide()));
+                    BeginInvoke((Action)(() =>
+                    {
+                        SaveWindowState();
+                        Hide();
+                    }));
                 }
                 else if (msgType == "toggleTopMost")
                 {
@@ -775,7 +1068,11 @@ namespace PowertoolsLan
                 }
                 else if (msgType == "getScreenMargins")
                 {
-                    BeginInvoke((Action)(() => SendScreenMargins()));
+                    BeginInvoke((Action)(() =>
+                    {
+                        SendScreenMargins();
+                        SendSnapEdge();
+                    }));
                 }
                 else if (msgType == "theme" && root.TryGetProperty("isDark", out var darkProp))
                 {
@@ -785,10 +1082,12 @@ namespace PowertoolsLan
                 else if (msgType == "resize" && root.TryGetProperty("dir", out var dirProp))
                 {
                     int ht = dirProp.GetInt32();
+                    double maxContentH = root.TryGetProperty("maxHeight", out var mhProp) ? mhProp.GetDouble() : 0;
                     if (ht >= 10 && ht <= 17)
                     {
                         BeginInvoke((Action)(() =>
                         {
+                            if (maxContentH >= 140) _maxContentHeightCss = maxContentH;
                             NativeDwm.ReleaseCapture();
                             NativeDwm.SendMessage(Handle, NativeDwm.WM_NCLBUTTONDOWN, ht, 0);
                         }));
@@ -797,20 +1096,23 @@ namespace PowertoolsLan
                 else if (msgType == "fitHeight" && root.TryGetProperty("height", out var hProp))
                 {
                     double cssHeight = hProp.GetDouble();
+                    double maxContentH = root.TryGetProperty("maxHeight", out var mhProp) ? mhProp.GetDouble() : 0;
                     bool miniExpanded = root.TryGetProperty("miniExpanded", out var meProp) && meProp.ValueKind == JsonValueKind.True;
                     BeginInvoke((Action)(() =>
                     {
-                        GetVisibleCardPadding(out _, out _, out int padT, out int padB, out double scale);
-                        int physH = (int)Math.Ceiling(cssHeight * scale);
+                        if (maxContentH >= 140) _maxContentHeightCss = maxContentH;
+                        GetVisibleCardPadding(out _, out _, out int padT, out int padB, out _);
+                        double cssScale = GetEffectiveScale(_miniMode);
+                        int physH = (int)Math.Ceiling(cssHeight * cssScale);
                         var wa = Screen.FromHandle(Handle).WorkingArea;
-                        int maxCssPhys = (int)Math.Ceiling((_miniMode ? 440.0 : 720.0) * scale);
+                        int maxCssPhys = (int)Math.Ceiling((_miniMode ? 440.0 : 720.0) * cssScale);
                         int maxH = Math.Min(maxCssPhys, Math.Max(320, wa.Height - 24));
                         int targetH = Math.Max(MinimumSize.Height, Math.Min(maxH, physH));
 
                         if (_miniMode)
                         {
-                            double availTop = (Top + padT - wa.Top) / scale;
-                            double availBottom = (wa.Bottom - (Bottom - padB)) / scale;
+                            double availTop = (Top + padT - wa.Top) / cssScale;
+                            double availBottom = (wa.Bottom - (Bottom - padB)) / cssScale;
 
                             if (!_miniWasExpanded && miniExpanded)
                             {
@@ -876,7 +1178,7 @@ namespace PowertoolsLan
                             }
 
                             Point clamped = ComputeAnchoredLocation(nextX, nextY, nextW, targetH);
-                            if (clamped.X != Left || clamped.Y != Top || nextW != Width || Math.Abs(Height - targetH) > 2)
+                            if (clamped.X != Left || clamped.Y != Top || nextW != Width || Math.Abs(Height - targetH) > 4)
                             {
                                 SetBounds(clamped.X, clamped.Y, nextW, targetH);
                                 SendScreenMargins();
@@ -884,7 +1186,7 @@ namespace PowertoolsLan
                             return;
                         }
 
-                        if (Math.Abs(Height - targetH) > 2)
+                        if (Math.Abs(Height - targetH) > 4)
                         {
                             Point anchored = ComputeAnchoredLocation(Left, Top, Width, targetH);
                             SetBounds(anchored.X, anchored.Y, Width, targetH);
@@ -984,9 +1286,10 @@ namespace PowertoolsLan
             LoadSavedConfig();
 
             Icon appIcon = AppIcons.CreateAppIcon();
+            Icon trayIcon = AppIcons.CreateTrayIcon();
             _tray = new NotifyIcon
             {
-                Icon = appIcon,
+                Icon = trayIcon,
                 Text = "Antigravity · Powertools LAN",
                 Visible = true
             };
@@ -1264,6 +1567,7 @@ namespace PowertoolsLan
             {
                 try
                 {
+                    NativeDwm.AllowSetForegroundWindow(NativeDwm.ASFW_ANY);
                     using var ev = EventWaitHandle.OpenExisting("Local\\AgyPowertoolsLanShowWindow");
                     ev.Set();
                 }

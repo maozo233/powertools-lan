@@ -12,7 +12,7 @@ Running multiple long-horizon tasks in Antigravity means constantly switching wi
 > [!IMPORTANT]
 > **Required Prerequisite**: This project is **built directly on top of [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** and does not collect telemetry independently. You **must install and enable [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** (along with Antigravity and Node.js `>= 20`) on your machine first.
 
-**Windows 10/11 & LAN · v1.0.1 · Read-Only**　Select any preview to view it at full resolution.
+**Windows 10/11 & LAN · v1.0.2 · Read-Only**　Select any preview to view it at full resolution.
 
 <table>
   <tr>
@@ -27,7 +27,7 @@ Running multiple long-horizon tasks in Antigravity means constantly switching wi
 
 ## Interactions
 
-The three loops below illustrate key `v1.0.1` behaviors—magnetic edge snapping, frosted Mini Mode, and View Transition sweeps (static fallbacks are served automatically when `prefers-reduced-motion: reduce` is enabled).
+The three loops below illustrate key `v1.0.2` behaviors—magnetic edge snapping, Mini Mode dimming, and View Transition sweeps (static fallbacks are served automatically when `prefers-reduced-motion: reduce` is enabled).
 
 ### Magnetic Edge Snapping · Anchor to Any Edge & Expand Cleanly
 

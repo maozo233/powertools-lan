@@ -22,7 +22,7 @@
   --quota-bar-fill: #4778f5;
 
   --ok: #16a34a;
-  --warn: #d97706;
+  --warn: #c28a0a;
   --danger: #dc2626;
 
   --hm-0: rgba(24, 24, 27, 0.06);
@@ -72,7 +72,7 @@
     --quota-bar-fill: #5b8ff9;
 
     --ok: #4ade80;
-    --warn: #fbbf24;
+    --warn: #eab308;
     --danger: #f87171;
 
     --hm-0: rgba(255, 255, 255, 0.055);
@@ -159,17 +159,17 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Unified Named Panel Animations */
+/* Unified Named Panel Animations (pure in-place scale + blur + fade, zero translate shift) */
 @keyframes ptPanelReveal {
   0% {
     opacity: 0;
-    filter: blur(4px);
-    transform: scale(0.985) translateY(-4px);
+    filter: blur(6px);
+    transform: scale(0.98);
   }
   100% {
     opacity: 1;
     filter: blur(0);
-    transform: scale(1) translateY(0);
+    transform: scale(1);
   }
 }
 
@@ -617,6 +617,7 @@ html.pt-color-transition *::after {
   display: flex;
   flex-direction: column;
   gap: var(--gap-grid);
+  transform-origin: center 140px;
 }
 .view-section.pt-view-enter {
   animation: ptPanelReveal var(--dur-base) var(--ease-out-expo) both;
@@ -1404,7 +1405,9 @@ html[lang^="en"] .tp-title {
 
 /* In-flow Push-Down Toast Stack (sits directly below topbar, pushes tab cards down smoothly) */
 .toast-stack {
+  width: 100%;
   max-width: 920px;
+  min-width: 0;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1413,7 +1416,10 @@ html[lang^="en"] .tp-title {
 }
 
 .toast-slot {
+  width: 100%;
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   opacity: 0;
   margin-bottom: 0;
@@ -1437,10 +1443,15 @@ html[lang^="en"] .tp-title {
   transform: translateY(-4px) scale(0.985);
 }
 .toast-slot-inner {
+  width: 100%;
+  min-width: 0;
   overflow: hidden;
   min-height: 0;
   display: flex;
   justify-content: center;
+}
+.toast-slot.visible .toast-slot-inner {
+  overflow: visible;
 }
 
 .toast-item {
@@ -1450,6 +1461,9 @@ html[lang^="en"] .tp-title {
   justify-content: center;
   gap: 6px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: color-mix(in srgb, var(--card) 96%, var(--secondary));
   color: var(--foreground);
   border: 1px solid var(--border);
@@ -1460,6 +1474,23 @@ html[lang^="en"] .tp-title {
   line-height: 1.35;
 }
 .toast-item.error .toast-title { color: var(--danger); }
+.toast-item.waiting {
+  background: color-mix(in srgb, var(--warn) 11%, var(--card));
+  border-color: color-mix(in srgb, var(--warn) 42%, var(--border));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--warn) 16%, rgba(15, 23, 41, 0.08)), 0 1px 3px rgba(15, 23, 41, 0.04);
+}
+.toast-item.waiting .toast-title {
+  color: var(--warn);
+  font-weight: 600;
+}
+.toast-dot-waiting {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--warn);
+  flex: 0 0 7px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 24%, transparent);
+}
 .toast-title {
   font-weight: 500;
   white-space: nowrap;
@@ -1776,6 +1807,7 @@ body.pt-desktop-widget .lan-web-only { display: none !important; }
 html.pt-desktop-widget,
 body.pt-desktop-widget {
   background: transparent !important;
+  overflow: hidden !important;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1800,6 +1832,23 @@ body.pt-desktop-widget .main-area {
   gap: 10px;
   overflow: visible;
 }
+body.pt-desktop-widget.pt-snap-bottom .main-area {
+  justify-content: flex-end;
+}
+body.pt-desktop-widget.pt-snap-bottom .content-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(var(--pt-cap-h, 580px) - 70px);
+}
+body.pt-desktop-widget.pt-mini-mode.pt-snap-bottom .content-scroll {
+  max-height: 344px;
+}
+body.pt-desktop-widget.pt-snap-bottom.pt-sidebar-open .content-scroll {
+  min-height: var(--pt-sidebar-body-h, 480px);
+}
+body.pt-desktop-widget.pt-snap-bottom .sidebar {
+  top: var(--pt-sidebar-top, 74px);
+}
 
 body.pt-desktop-widget .topbar {
   height: 46px;
@@ -1821,21 +1870,21 @@ body.pt-desktop-widget #sidebar-open-btn {
 
 body.pt-desktop-widget .content-scroll {
   background: transparent;
-  margin: 0 -20px -22px;
-  padding: 2px 20px 24px;
+  margin: -4px -20px -22px;
+  padding: 3px 20px 24px;
   scrollbar-width: none;
 }
 body.pt-desktop-widget .content-scroll.fade-top {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 26px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 26px, #000 100%);
 }
 body.pt-desktop-widget .content-scroll.fade-bottom {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 28px), transparent 100%);
 }
 body.pt-desktop-widget .content-scroll.fade-top.fade-bottom {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 26px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 26px, #000 calc(100% - 28px), transparent 100%);
 }
 body.pt-desktop-widget .content-scroll::-webkit-scrollbar {
   display: none;
@@ -1985,6 +2034,14 @@ body.pt-desktop-widget.pt-mini-mode .tp-quota-section {
   margin-top: 8px;
   padding-top: 8px;
 }
+body.pt-desktop-widget.pt-mini-mode .toast-item {
+  padding: 7px 12px;
+  font-size: 11.5px;
+  border-radius: 12px;
+}
+body.pt-desktop-widget.pt-mini-mode .toast-body {
+  font-size: 11px;
+}
 body.pt-desktop-widget.pt-mini-mode .app-shell {
   padding: 48px;
 }
@@ -1994,14 +2051,29 @@ body.pt-desktop-widget.pt-mini-mode .topbar {
 body.pt-desktop-widget.pt-mini-mode .content-scroll {
   margin: 0 -48px -48px;
   padding: 0 48px 48px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+body.pt-desktop-widget.pt-mini-mode .content-scroll.fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 100%);
+}
+body.pt-desktop-widget.pt-mini-mode .content-scroll.fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 28px), transparent 100%);
+}
+body.pt-desktop-widget.pt-mini-mode .content-scroll.fade-top.fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 24px, #000 calc(100% - 28px), transparent 100%);
 }
 body.pt-desktop-widget.pt-mini-mode .main-area {
   gap: 0;
-  transition: opacity var(--dur-smooth) var(--ease-out-expo), filter var(--dur-smooth) var(--ease-out-expo);
 }
-body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .main-area {
-  opacity: 0.80;
-  filter: saturate(0.58) contrast(0.88);
+body.pt-desktop-widget.pt-mini-mode .view-section {
+  transition: filter var(--dur-smooth) var(--ease-out-expo);
+}
+body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .view-section {
+  filter: saturate(0.45) contrast(0.92);
 }
 body.pt-desktop-widget.pt-mini-mode .agy-card {
   position: relative;
@@ -2031,22 +2103,24 @@ html.dark body.pt-desktop-widget.pt-mini-mode .agy-card::before {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E");
 }
 body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card {
-  background: color-mix(in srgb, var(--card) 92%, transparent);
-  backdrop-filter: blur(20px) saturate(1.1);
-  -webkit-backdrop-filter: blur(20px) saturate(1.1);
-  border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+  background: color-mix(in srgb, var(--card) 90%, transparent);
+  border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.52),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    0 8px 24px rgba(15, 23, 41, 0.10);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 6px 18px rgba(15, 23, 41, 0.08);
 }
 html.dark body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card {
   background: color-mix(in srgb, var(--card) 90%, transparent);
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.20),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-    0 8px 26px rgba(0, 0, 0, 0.32);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 20px rgba(0, 0, 0, 0.30);
+}
+body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .tp-count-badge,
+body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .tp-head-elapsed,
+body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .tp-qpill,
+body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .bg-task-row {
+  background: color-mix(in srgb, var(--secondary) 90%, transparent);
 }
 body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card::before {
   opacity: 1;
@@ -2089,12 +2163,12 @@ body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card::before {
   transform: scale(0.92);
 }
 .mini-exit-btn[data-pos="top"] {
-  top: 8px;
+  top: var(--mini-exit-top, 8px);
   right: 48px;
   transform: translateY(6px) scale(0.88);
 }
 .mini-exit-btn[data-pos="right"] {
-  top: 48px;
+  top: var(--mini-exit-side-top, 48px);
   right: 8px;
   transform: translateX(-6px) scale(0.88);
 }
@@ -2104,7 +2178,7 @@ body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card::before {
   transform: translateY(-6px) scale(0.88);
 }
 .mini-exit-btn[data-pos="left"] {
-  top: 48px;
+  top: var(--mini-exit-side-top, 48px);
   left: 8px;
   transform: translateX(6px) scale(0.88);
 }
