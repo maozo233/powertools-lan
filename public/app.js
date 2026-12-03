@@ -1834,10 +1834,16 @@ $('mini-exit-btn')?.addEventListener('click', () => {
   exitMiniMode();
 });
 
-// Tactile click sound on interactive buttons & clickable collapsible headers
+// Tactile click sound: immediate on topbar/normal buttons; on draggable card headers played on click (not drag)
 document.addEventListener('pointerdown', e => {
   unlockAudio();
   const btn = e.target?.closest?.('button:not([disabled]), [role="button"]');
+  if (btn && !btn.closest('.agy-card')) {
+    playClickSound();
+  }
+});
+document.addEventListener('click', e => {
+  const btn = e.target?.closest?.('.agy-card button:not([disabled]), .agy-card [role="button"]');
   if (btn) {
     playClickSound();
   }
@@ -1995,10 +2001,44 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     if (b) return { dir: 15, cur: 'ns-resize' };
     return null;
   }
+  // Unified drag-vs-click threshold (5px drag slop) so pressing & dragging even on collapsible headers moves the window cleanly
+  const DRAG_SLOP_PX = 5;
+  let dragCandidate = null;
+  let suppressClickUntil = 0;
+
+  document.addEventListener('click', e => {
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
   window.addEventListener('pointermove', e => {
+    if (dragCandidate && !dragCandidate.dragged) {
+      if ((e.buttons & 1) === 0) {
+        dragCandidate = null;
+      } else {
+        const dist = Math.hypot(e.clientX - dragCandidate.x, e.clientY - dragCandidate.y);
+        if (dist >= DRAG_SLOP_PX) {
+          dragCandidate.dragged = true;
+          suppressClickUntil = Date.now() + 400;
+          try { window.chrome.webview.postMessage({ type: 'drag' }); } catch {}
+          dragCandidate = null;
+          return;
+        }
+      }
+    }
     const hit = hitTestEdge(e);
     document.body.style.cursor = hit ? hit.cur : '';
   });
+
+  window.addEventListener('pointerup', () => {
+    dragCandidate = null;
+  });
+  window.addEventListener('pointercancel', () => {
+    dragCandidate = null;
+  });
+
   window.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     const hit = hitTestEdge(e);
@@ -2015,9 +2055,9 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
       try { window.chrome.webview.postMessage({ type: 'resize', dir: hit.dir }); } catch {}
       return;
     }
-    // Drag window from ANY non-interactive area
-    if (e.target?.closest?.('button, [role="button"], input, select, textarea, a, .lan-url-box, [data-no-drag]')) return;
-    try { window.chrome.webview.postMessage({ type: 'drag' }); } catch {}
+    // Allow drag-after-threshold anywhere except text inputs, selects, links, and explicit no-drag controls
+    if (e.target?.closest?.('input, select, textarea, a, .lan-url-box, [data-no-drag]')) return;
+    dragCandidate = { x: e.clientX, y: e.clientY, dragged: false };
   });
 
   // Dynamic top/bottom alpha fade mask when content is clipped by a smaller window height
