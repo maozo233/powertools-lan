@@ -17,7 +17,7 @@ Running multiple long-horizon tasks in Antigravity means constantly switching wi
 <table>
   <tr>
     <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-progress.png"><img src="docs/assets/preview-progress.png" width="75%" alt="Floating Desktop Widget" /></a></div><strong>Floating Desktop Widget</strong><br />128-particle 3D status orb, live step progress, and push-down Toasts.</td>
-    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-mini.png"><img src="docs/assets/preview-mini.png" width="75%" alt="Mini Mode & Frosted Idle" /></a></div><strong>Mini Mode &amp; Frosted Idle</strong><br />One-click compact always-on-top mode with 5s frosted-glass dimming.</td>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-mini.png"><img src="docs/assets/preview-mini.png" width="75%" alt="Mini Mode & Idle Dim" /></a></div><strong>Mini Mode &amp; Idle Dim</strong><br />One-click compact always-on-top mode with 5s soft background dimming and crisp text.</td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-dropdown.png"><img src="docs/assets/preview-dropdown.png" width="75%" alt="Project Tree & Live Halo" /></a></div><strong>Project Tree &amp; Live Halo</strong><br />1:1 sync of pinned chats, custom project names, and native running halos.</td>

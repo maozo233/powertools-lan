@@ -17,7 +17,7 @@
 <table>
   <tr>
     <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-progress.png"><img src="docs/assets/preview-progress.png" width="75%" alt="桌面透明悬浮主窗" /></a></div><strong>桌面透明悬浮主窗</strong><br />128 粒子 3D 状态球、实时步骤进度与全宽推挤 Toast。</td>
-    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-mini.png"><img src="docs/assets/preview-mini.png" width="75%" alt="极简小窗与磨砂置灰" /></a></div><strong>极简小窗与磨砂置灰</strong><br />一键收窄至极简置顶态，失焦 5 秒自动转为磨砂玻璃。</td>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-mini.png"><img src="docs/assets/preview-mini.png" width="75%" alt="极简小窗与柔和置灰" /></a></div><strong>极简小窗与柔和置灰</strong><br />一键收窄至极简置顶态，失焦 5 秒背景柔和半透、文字保持清晰。</td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-dropdown.png"><img src="docs/assets/preview-dropdown.png" width="75%" alt="悬浮项目列表与原生流光" /></a></div><strong>悬浮项目与原生流光</strong><br />1:1 同步置顶会话、自定义项目名与 Powertools 运行光环。</td>
