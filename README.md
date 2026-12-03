@@ -1,111 +1,88 @@
-<div align="center">
-  <img src="docs/assets/icon.png" alt="Agy Powertools LAN Icon" width="132" height="132" />
-  <h1>Agy Powertools LAN</h1>
-  <p>
-    为 <strong>Agy Powertools</strong> 打造的独立、严格只读桌面悬浮看板与局域网实时监控工具<br/>
-    Windows 10/11 原生透明 WebView2 悬浮窗 · 支持手机 / iPad 扫码直连与任务完成推送
-  </p>
-  <p>
-    <strong>中文</strong> · <a href="README.en.md">English</a><br/>
-    <a href="#产品动机与状态">产品动机</a> ·
-    <a href="#个人职责">个人职责</a> ·
-    <a href="#核心功能与交互">核心功能</a> ·
-    <a href="#设计取舍">设计取舍</a> ·
-    <a href="#技术实现与运行方式">技术实现</a> ·
-    <a href="#当前状态与后续计划">当前状态</a> ·
-    <a href="#许可与授权边界">许可边界</a>
-  </p>
-</div>
+<p align="center"><img src="docs/assets/icon.png" width="132" height="132" alt="Agy Powertools LAN" /></p>
+<h1 align="center">Agy Powertools LAN</h1>
+<p align="center">为 <strong>Agy Powertools</strong> 打造的独立、严格只读桌面悬浮看板与局域网实时监控工具。<br />Windows 10/11 原生透明 WebView2 悬浮窗 · 支持手机 / iPad 扫码直连与任务完成推送。</p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="#交互演示">交互演示</a> &nbsp;·&nbsp; <a href="#快速启动与限制">快速启动</a></p>
 
----
+<p align="center"><a href="docs/assets/hero-zh.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-zh.png" width="75%" alt="Agy Powertools LAN 桌面透明悬浮看板与局域网实时监控主界面" /></picture></a></p>
 
-## 产品动机与状态
+## 为什么做 Agy Powertools LAN
 
-在使用 Antigravity 与 Agy Powertools 并行推进多个长任务时，经常需要切换窗口或离开电脑，却缺少一个轻巧常驻、不遮挡工作区、又能同步在手机或 iPad 上查看实时进度与额度的界面。
-
-**Agy Powertools LAN** 以**严格只读、零侵入**为前提，直接依附并复用本机已安装的 [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) 解析能力、配置样式与 Antigravity 本地状态，提供两套无缝协同的形态：
+在 Antigravity 中并行推进多个长任务时，切屏查看进度容易打断专注，离开电脑又无法掌握任务是否结束或卡在审批。Agy Powertools LAN 在**严格只读、零侵入**的前提下，把任务进度、剩余额度与项目列表抽离成轻巧的桌面透明悬浮窗，并同步开放局域网扫码看板，让你在桌面角落或手机/iPad 上随时一眼看清状态。
 
 > [!IMPORTANT]
-> **前置必装依赖**：本项目**严格依附于 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 实现**，本身不包含独立的数据采集或插件注入逻辑。运行前**必须先在本机安装并启用 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)**（以及 Antigravity 客户端与 Node.js `>= 20`），否则无法读取任务进度、额度与流光配置。
+> **前置必装依赖**：本项目**严格依附于 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 实现**，本身不包含独立的数据采集或插件注入逻辑。运行前**必须先在本机安装并启用 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)**（以及 Antigravity 客户端与 Node.js `>= 20`）。
 
-- **Windows 桌面悬浮小窗**：无边框逐像素透明卡片，支持四边/四角自然磁吸吸附与锁边展开、左上至右下平滑切色/切语言缓动，并可一键收起为带 5 秒磨砂玻璃置灰的极简置顶小窗（Mini Mode）；
-- **局域网多端看板**：手机与 iPad 扫描二维码即可免密接入，中英文界面随 Powertools 语言自动切换，实时查看任务进度、剩余额度与统计总览，并支持锁屏静音推送。
+**Windows 10/11 & LAN · v1.0.1 · 严格只读**　点击任一预览图可查看原图。
 
-**项目状态：** `Released (v1.0.1)` · 已在 Windows 11 桌面端及局域网移动端实机验证。
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-progress.png"><img src="docs/assets/preview-progress.png" width="75%" alt="桌面透明悬浮主窗" /></a></div><strong>桌面透明悬浮主窗</strong><br />128 粒子 3D 状态球、实时步骤进度与全宽推挤 Toast。</td>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-mini.png"><img src="docs/assets/preview-mini.png" width="75%" alt="极简小窗与磨砂置灰" /></a></div><strong>极简小窗与磨砂置灰</strong><br />一键收窄至极简置顶态，失焦 5 秒自动转为磨砂玻璃。</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-dropdown.png"><img src="docs/assets/preview-dropdown.png" width="75%" alt="悬浮项目列表与原生流光" /></a></div><strong>悬浮项目与原生流光</strong><br />1:1 同步置顶会话、自定义项目名与 Powertools 运行光环。</td>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-overview.png"><img src="docs/assets/preview-overview.png" width="75%" alt="总览与局域网扫码推送" /></a></div><strong>总览与局域网扫码推送</strong><br />双语 LAN 扫码免密接入，支持 Bark / ntfy / Webhook 推送。</td>
+  </tr>
+</table>
 
-## 个人职责
+## 交互演示
 
-本项目由个人主导设计与产品迭代，并通过 **AI-assisted implementation（Vibe Coding）** 协作完成代码实现：
+以下三段演示基于 `v1.0.1` 界面素材制作，分别展示磁吸锁边、小窗磨砂与主题扫过过渡（开启系统「减少动态效果」时自动显示静态回退图）。
 
-- **产品定义与交互设计**：确定严格只读边界、双页签信息架构（`Progress` / `Overview`）、小窗模式交互规则、Toast 分流策略与统一动效规范；
-- **视觉系统与图标设计**：在 Figma 建立可编辑原生桌面端设计稿，1:1 对齐 Powertools 视觉语言与 Antigravity 深浅色主题，独立设计无描边融合应用图标；
-- **AI 辅助实现与实机验收**：在 AI 协助下完成零第三方依赖 Node.js ESM 后端、原生前端界面及 `.NET 10 + WebView2` 桌面宿主开发，并在 Windows 实机环境中逐项验证窗口透明度、边缘缩放、DPI 适配、主题跟随与实时同步。
+### 四边磁吸 · 贴靠任意屏边并锁边展开
 
-## 核心功能与交互
+按住窗口非交互区域即可自由拖动，靠近屏幕四边或四角时平滑吸附并保留 `10px` 呼吸间距（顶部允许透明边距贴紧状态栏下缘而不被弹下，底部自动避让任务栏与 Start Menu）。吸附后无论展开 Tab、弹出 Toast 还是切换小窗，都严格锁定吸附边——例如吸附底边时，内容向上推挤展开，收起后精准落回原位。
 
-### 1. 无边框透明悬浮窗、磁吸吸附与统一动效
-- 采用 `DwmExtendFrameIntoClientArea` + WebView2 透明合成与宿主 120Hz `SetBounds` 自定义拖动（`5px` 防误触阈值），卡片外围全透明，允许透明上边距贴紧状态栏下缘且不被弹下；
-- **四边 / 四角自然磁吸与锁边对齐**：窗口靠近工作区四边（含顶部状态栏与底部 Start Menu/任务栏，`10px` 呼吸间距）自动 `190ms` 平滑吸附；吸附后展开/收起内容严格锁定吸附边（如吸附底边时向上推挤内容，收起落回原位）；
-- 完整窗口最小宽度按顶部栏实际按钮与页签内容动态锁定，绝不切割右侧四键（`提示音 | 极简小窗 | 置顶 | ×`）；
-- 统一三档缓动时长（`180ms / 300ms / 380ms`）、**Tab 面板消失动画**（淡出 + `blur(8px)` + `scale(1.035)`）及 **View Transitions 左上至右下圆形扫过过渡**（覆盖深浅色、自定义 CSS、语言、字体等视觉切换），并配有独立的开/关双音效与提示音开关。
+<p align="center"><a href="docs/assets/demo-snap.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-snap-static.png" /><img src="docs/assets/demo-snap.gif" width="460" alt="窗口拖近右下角自动磁吸贴靠任务栏上方 10px，展开面板时向上推挤、底边保持锁定，收起后落回原位" /></picture></a></p>
 
-### 2. 极简小窗模式（Mini Mode）
-- 顶栏一键切换小窗：快照记录完整窗口宽高与展开态后，自动置顶、隐藏顶栏、通过 `WS_EX_TOOLWINDOW` 排除出任务栏与 `Alt+Tab`（不重建句柄，彻底杜绝退出白边），横纵向缩至极简紧凑态；
-- 手动点击可展开任意卡片（最大逻辑高度 `440px`），鼠标离开或失焦 **2 秒** 后播放完整折叠动画收起至原位，**5 秒** 后以 `380ms` 平滑过渡至约 `74%` 不透明度的**磨砂玻璃置灰态**（低对比低饱和，柔和遮挡底层文字）；
-- 宿主实时上报四边屏幕余量，悬停时按 **`上方 → 右侧 → 下方 → 左侧`** 优先级避让屏幕边缘弹出「退出小窗」悬浮钮。
+### 极简小窗 · 2 秒自动收起，5 秒磨砂置灰
 
-### 3. 1:1 实时同步 Powertools 与 Antigravity
-- **3D 粒子状态球与原生状态文案**：1:1 移植 128 粒子 3D 状态球，完整同步 `Waiting for approval`、`Retrying`、`Possible stream stall`、`Error`、`Stopped`、`Completed` 等全部状态；
-- **原生侧栏流光与项目树**：通过 `/api/powertools-live.css` 直接只读提取 Powertools 原生流光样式与色板/速度/样式配置；同步 Antigravity 自定义项目名、置顶会话（并自动从下方项目组去重隐藏空组）与深浅色主题；
-- **Active Tasks 实时卡片**：多任务并行时自动置顶显示、1 秒平滑读秒、点击切换进度详情，任务结束秒级隐藏。
+点击顶栏小窗按钮后，宿主自动快照完整窗口宽高与展开态，并缩至极简置顶小窗（自动排除出任务栏与 `Alt+Tab`）。悬停时按 `上 → 右 → 下 → 左` 优先级避让屏边弹出退出钮；鼠标移出或失焦 **2 秒** 后平滑收起已展开的面板，**5 秒** 后以 `380ms` 过渡至约 `74%` 综合不透明度的磨砂玻璃置灰态，柔和遮挡底层文字且不抢视觉焦点。
 
-### 4. 局域网扫码配对与锁屏推送
-- `Overview` 页签底部内嵌本机独占的局域网扫码配对卡片（纯零依赖 ISO/IEC 18004 QR 生成器 + 6 位配对码 / Token 自动签发 Cookie）；
-- 支持 Bark / ntfy / 飞书 / 钉钉 / 企业微信 / 通用 Webhook 任务完成推送，桌面关闭窗口默认隐藏至系统托盘保活服务。
+<p align="center"><a href="docs/assets/demo-mini.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-mini-static.png" /><img src="docs/assets/demo-mini.gif" width="430" alt="小窗在失焦 5 秒后平滑过渡为约 74% 不透明度的磨砂玻璃置灰态，柔和遮挡底层代码文字，鼠标移回后立即唤醒" /></picture></a></p>
+
+### 统一扫过动效 · 明暗主题与语言平滑切换
+
+深浅色模式只读跟随 Antigravity 实时同步，中英文界面、字体、自定义 CSS 与光环色板随 Powertools 配置热更新。所有全局视觉切换统一采用 View Transitions 从窗口左上角向右下角 `520ms` 圆形扫过过渡，避免生硬闪烁。
+
+<p align="center"><a href="docs/assets/demo-sweep.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-sweep-static.png" /><img src="docs/assets/demo-sweep.gif" width="380" alt="亮色与暗色主题从窗口左上角向右下角以圆形扫过缓动完成平滑切换" /></picture></a></p>
 
 ## 设计取舍
 
-1. **透明画布预扩替代逐帧 Resize**：WinForms/WebView2 在动画期间每帧调整窗口尺寸会导致重排掉帧。利用窗口外围逐像素透明的特性，展开前一次性扩大透明画布、收起后等 CSS 动画结束再回缩，保证 60fps 丝滑展开与无裁切阴影。
-2. **小窗 48px 透明舞台与四向智能避让**：为了让「退出小窗」悬浮钮能在卡片外侧自然弹出且不被窗口边界截断，小窗模式四周保留 48px 全透明绘制区，并由宿主同步做坐标补偿，使卡片贴靠屏幕任意边角时都能自动避让屏幕边缘弹出。
-3. **Toast 严格分流**：仅将「任务完成 / 出错」作为顶栏与主卡片之间的等宽推挤式 Toast（自然下推下方卡片）；置顶、保存推送等高频操作反馈则改用按触发按钮锚点定位的单条替换式浮层，不打断阅读、不堆叠挤占空间。
+- **透明画布预扩替代逐帧缩窗。** 折叠区展开前先一次性预扩外围透明画布、收起待动画播完再回缩，彻底避免原生宿主逐帧重排掉帧与阴影裁切。
+- **把高优告警和轻量操作反馈拆成两条通道。** 仅「任务完成 / 出错」采用顶栏下方的全宽推挤 Toast；置顶、静音、保存等操作反馈改为紧贴触发按钮的替换式轻提示，不挤占主阅读区；同时把按键「咔嗒 / 咚」音与任务提示音解耦，顶栏铃铛仅静音任务提醒。
+- **按顶栏真实内容动态锁定最小宽度。** 完整窗口最小宽度随语言与字体实时测量顶栏按钮和页签宽度，确保手动缩窄绝不切割右侧四键；切入小窗时再释放回极简窄宽。
 
-## 技术实现与运行方式
+## 设计分工与实现
 
-### 技术栈
-- **后端服务**：Node.js（`>= 20`，ESM，**零第三方 npm 依赖**），基于 `node:http`、`node:fs`、`node:sqlite`（只读模式）与 SSE 增量推送；
-- **前端界面**：原生 HTML / CSS / ESM JS（无构建步骤），自研零依赖 QR 生成器与 Canvas 3D 粒子球；
-- **桌面宿主**：`.NET 10 + Microsoft.Web.WebView2` 单文件 WinForms 原生应用（复用 Windows 10/11 自带 WebView2 Runtime）。
+产品范围、信息架构、悬浮交互规则与 Figma 原生设计稿由设计者独立定义，并在 Windows 11 桌面与局域网移动端逐项实机验收；后端服务、前端界面与原生桌面宿主代码通过 AI 辅助开发（Vibe Coding）协作实现。
 
-### 快速启动
+服务端采用零第三方依赖的 Node.js ESM（内置 `node:http`、`node:sqlite` 只读模式与 SSE 增量推送），前端为原生 HTML/CSS/JS（无构建步骤），桌面端为 `.NET 10 + Microsoft.Web.WebView2` 单文件原生宿主。[服务端入口](src/server.mjs) · [只读桥接层](src/powertools-bridge.mjs) · [WebView2 宿主](desktop/WebViewHost/Program.cs)
 
-**方式一：下载 Release 便携包（推荐，Windows 10/11）**
-1. **前置必须安装**：先在本机安装并启用 [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) 与 Node.js（`>= 20`）；
+## 快速启动与限制
+
+**方式一：下载 Release 便携包（Windows 10/11 推荐）**
+1. 确认本机已安装并启用 [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) 与 Node.js（`>= 20`）；
 2. 前往本仓库 **Releases** 下载 `Powertools-LAN-win-x64.zip` 并解压；
-3. 双击 `Powertools-LAN.exe` 即可启动悬浮看板（关闭窗口隐藏至系统托盘，右键托盘图标显示与 App 风格一致的居中圆角「退出」菜单）。
+3. 双击 `Powertools-LAN.exe` 启动悬浮看板（关闭窗口默认隐藏至系统托盘，右键托盘显示居中圆角「退出」菜单）。
 
-**方式二：命令行启动（跨平台局域网服务）**
+**方式二：命令行启动（Windows / macOS / Linux 局域网服务）**
+
 ```powershell
 node bin/powertools-lan.mjs --port 18900
-# 如 Powertools 安装在非默认路径，可运行交互式配置向导：
+# Powertools 位于非默认路径时运行向导：
 node bin/powertools-lan.mjs --setup
 ```
 
-**从源码重新编译与签名桌面端**
+**从源码编译与签名桌面端**
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File desktop/build-exe.ps1 -Sign -Package
 ```
 
-### 已知限制
-- 桌面悬浮窗宿主面向 Windows 10/11（依赖系统 WebView2 Runtime 与 .NET 10 Desktop Runtime）；macOS / Linux 可直接通过 `node bin/powertools-lan.mjs` 启动局域网 Web 服务；
-- Release 中的代码签名证书为作者本地自签名证书（`CN=maozo233`），未购买商业 CA 签名；如需本机显示“受信任”，可手动导入附带的 `Powertools-LAN-CodeSigning.cer`。
+- 桌面透明悬浮宿主面向 Windows 10/11（需系统 WebView2 Runtime 与 .NET 10 Desktop Runtime）；macOS / Linux 可直接通过命令行启动局域网 Web 看板。
+- Release 安装包使用作者本地自签名 SHA-256 证书（`CN=maozo233`）；如需本机显示“受信任”，可手动导入附带的 `Powertools-LAN-CodeSigning.cer`。
 
-## 当前状态与后续计划
+## 许可与边界
 
-- **已验证交付**：桌面端透明悬浮窗、小窗模式、Antigravity 主题/项目/置顶实时同步、Powertools 流光与 3D 状态球 1:1 对齐、局域网扫码配对与静音推送、Windows 签名打包发布；
-- **后续可选方向**：按需补充桌面端暗色模式细节打磨、iPad 横竖屏 Figma 设计稿同步以及开机自启选项。
-
-## 许可与授权边界
-
-- 本仓库当前为私有仓库，源码中由作者原创与 AI 辅助完成的部分采用 **MIT License**；
-- 本项目为独立配套只读工具，与 Antigravity 及 Agy Powertools 官方无隶属关系；严格遵循只读边界，不修改任何第三方插件源码或数据目录；
-- 所有本地配置（端口、配对码、推送地址）仅写入本项目根目录 `powertools-lan.config.json`，不会上传任何用户数据。
+本仓库中由作者原创与 AI 辅助完成的代码采用 **MIT License**。本项目为独立只读配套工具，与 Antigravity 及 Agy Powertools 官方无隶属关系；绝不修改任何第三方插件文件或数据目录，所有本地配置仅保存于本项目根目录 `powertools-lan.config.json`。
