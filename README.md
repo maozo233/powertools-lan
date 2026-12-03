@@ -2,6 +2,13 @@
 <h1 align="center">Agy Powertools LAN</h1>
 <p align="center">为 <strong>Agy Powertools</strong> 打造的独立、严格只读桌面悬浮看板与局域网实时监控工具。<br />Windows 10/11 原生透明 WebView2 悬浮窗 · 支持手机 / iPad 扫码直连与任务完成推送。</p>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="#交互演示">交互演示</a> &nbsp;·&nbsp; <a href="#快速启动与限制">快速启动</a></p>
+<p align="center">
+  <a href="https://github.com/maozo233/powertools-lan/releases/latest"><img src="https://img.shields.io/github/v/release/maozo233/powertools-lan?label=Release&color=4285F4" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4CAF50" alt="License: MIT" /></a>
+  <a href="https://github.com/WhiteBr1ck/agy-powertools"><img src="https://img.shields.io/badge/Requires-Agy%20Powertools-18181B" alt="Requires Agy Powertools" /></a>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D20-4CAF50" alt="Node.js >= 20" />
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20LAN-526075" alt="Platform: Windows 10/11 | LAN" />
+</p>
 
 <p align="center"><a href="docs/assets/hero-zh.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-zh.png" width="75%" alt="Agy Powertools LAN 桌面透明悬浮看板与局域网实时监控主界面" /></picture></a></p>
 
