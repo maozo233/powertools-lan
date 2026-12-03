@@ -2,6 +2,13 @@
 <h1 align="center">Agy Powertools LAN</h1>
 <p align="center">A standalone, strictly read-only floating desktop widget and LAN monitor for <strong>Agy Powertools</strong>.<br />Native transparent WebView2 widget for Windows 10/11 · QR-code LAN access &amp; task completion push.</p>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> &nbsp;·&nbsp; <a href="#interactions">Interactions</a> &nbsp;·&nbsp; <a href="#quick-start--limitations">Quick Start</a></p>
+<p align="center">
+  <a href="https://github.com/maozo233/powertools-lan/releases/latest"><img src="https://img.shields.io/github/v/release/maozo233/powertools-lan?label=Release&color=4285F4" alt="Release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4CAF50" alt="License: MIT" /></a>
+  <a href="https://github.com/WhiteBr1ck/agy-powertools"><img src="https://img.shields.io/badge/Requires-Agy%20Powertools-18181B" alt="Requires Agy Powertools" /></a>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D20-4CAF50" alt="Node.js >= 20" />
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20LAN-526075" alt="Platform: Windows 10/11 | LAN" />
+</p>
 
 <p align="center"><a href="docs/assets/hero-en.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-en.png" width="75%" alt="Agy Powertools LAN transparent floating desktop widget and LAN monitor overview" /></picture></a></p>
 
