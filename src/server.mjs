@@ -76,7 +76,7 @@ function sendStatic(req, res, pathname) {
   const content = readFileSync(fullPath);
   res.writeHead(200, {
     'Content-Type': contentType,
-    'Cache-Control': 'no-cache'
+    'Cache-Control': 'no-store'
   });
   if (req.method === 'HEAD') {
     res.end();
@@ -142,27 +142,27 @@ function renderLocalConsoleHtml() {
 </head>
 <body>
   <div class="console-wrap">
-    <div class="card">
+    <div class="agy-card">
       <div class="card-header">
-        <div>
-          <h2 class="card-title" style="font-size:16px;">Agy Powertools LAN · 本机控制台</h2>
-          <div class="card-sub">使用手机 / iPad / 副屏扫描二维码即可直接免输配对码进入看板</div>
+        <div class="card-title-group">
+          <h2 id="c-title" class="card-title" style="font-size:16px;">Agy Powertools LAN · Local Console</h2>
+          <div id="c-sub" class="card-title-sub">Scan the QR code on your phone or iPad to connect without entering the code</div>
         </div>
-        <a class="btn primary" href="/">打开看板</a>
+        <a id="c-open-btn" class="btn primary" href="/">Open Dashboard</a>
       </div>
 
       <div class="qr-panel">
         <div class="qr-box"><img id="qr-img" alt="QR Code" /></div>
         <div style="flex:1;min-width:220px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span class="card-sub">6 位配对码</span>
+            <span id="c-code-label" class="card-sub">6-Digit Pair Code</span>
             <select id="iface-select" class="iface-select"></select>
           </div>
           <div id="pair-code" class="pair-code">------</div>
           <div id="qr-url" class="url-box"></div>
           <div class="btn-row">
-            <button id="copy-btn" class="btn primary" type="button">复制扫码链接</button>
-            <button id="rotate-btn" class="btn" type="button">刷新配对码</button>
+            <button id="copy-btn" class="btn primary" type="button">Copy QR Link</button>
+            <button id="rotate-btn" class="btn" type="button">Rotate Code</button>
             <button id="toggle-auth-btn" class="btn" type="button"></button>
           </div>
         </div>
@@ -172,6 +172,9 @@ function renderLocalConsoleHtml() {
   <script type="module">
     let info = null;
     let selectedIdx = 0;
+    function isZh() {
+      return /^zh/i.test(String(info?.language || ''));
+    }
     async function load() {
       const res = await fetch('/api/local/info', { cache: 'no-store' });
       info = await res.json();
@@ -179,20 +182,40 @@ function renderLocalConsoleHtml() {
     }
     function render() {
       if (!info) return;
+      const zh = isZh();
+      document.documentElement.lang = zh ? 'zh-CN' : 'en';
+      if (info.antigravityTheme) document.documentElement.setAttribute('data-theme', info.antigravityTheme);
+      document.title = zh ? 'Powertools LAN · 本机控制台' : 'Powertools LAN · Local Console';
+      document.getElementById('c-title').textContent = zh ? 'Agy Powertools LAN · 本机控制台' : 'Agy Powertools LAN · Local Console';
+      document.getElementById('c-sub').textContent = zh
+        ? '使用手机 / iPad / 副屏扫描二维码即可直接免输配对码进入看板'
+        : 'Scan the QR code on your phone or iPad to connect without entering the code';
+      document.getElementById('c-open-btn').textContent = zh ? '打开看板' : 'Open Dashboard';
+      document.getElementById('c-code-label').textContent = zh ? '6 位配对码' : '6-Digit Pair Code';
+      document.getElementById('copy-btn').textContent = zh ? '复制扫码链接' : 'Copy QR Link';
+      document.getElementById('rotate-btn').textContent = zh ? '刷新配对码' : 'Rotate Code';
+
       const list = info.lanUrls.length ? info.lanUrls : [{ name: 'Local', ip: '127.0.0.1', url: info.localUrl, qrUrl: info.localUrl }];
       if (selectedIdx >= list.length) selectedIdx = 0;
       const cur = list[selectedIdx];
-      document.getElementById('pair-code').textContent = info.authEnabled ? info.pairCode : '免密模式';
+      document.getElementById('pair-code').textContent = info.authEnabled ? info.pairCode : (zh ? '免密模式' : 'Open Access');
       document.getElementById('qr-url').textContent = cur.qrUrl;
       document.getElementById('qr-img').src = '/api/local/qr.svg?url=' + encodeURIComponent(cur.qrUrl);
-      document.getElementById('toggle-auth-btn').textContent = info.authEnabled ? '关闭配对保护' : '开启配对保护';
+      document.getElementById('toggle-auth-btn').textContent = info.authEnabled
+        ? (zh ? '关闭配对保护' : 'Disable Auth')
+        : (zh ? '开启配对保护' : 'Enable Auth');
       const sel = document.getElementById('iface-select');
       sel.innerHTML = list.map((x, i) => '<option value="' + i + '"' + (i === selectedIdx ? ' selected' : '') + '>' + x.name + ' (' + x.ip + ')</option>').join('');
     }
     document.getElementById('iface-select').addEventListener('change', e => { selectedIdx = Number(e.target.value) || 0; render(); });
     document.getElementById('copy-btn').addEventListener('click', async () => {
       const text = document.getElementById('qr-url').textContent;
-      try { await navigator.clipboard.writeText(text); document.getElementById('copy-btn').textContent = '已复制'; setTimeout(() => document.getElementById('copy-btn').textContent = '复制扫码链接', 1500); } catch {}
+      const zh = isZh();
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById('copy-btn').textContent = zh ? '已复制 ✓' : 'Copied ✓';
+        setTimeout(() => document.getElementById('copy-btn').textContent = zh ? '复制扫码链接' : 'Copy QR Link', 1500);
+      } catch {}
     });
     document.getElementById('rotate-btn').addEventListener('click', async () => {
       await fetch('/api/local/rotate-pair', { cache: 'no-store' });
@@ -263,6 +286,7 @@ export async function startLanServer(bridge, config) {
         qrMatrix: generateQrMatrix(qrUrl)
       };
     });
+    const settingsSnap = bridge.getSettingsSnapshot();
     return {
       port,
       host: config.host,
@@ -270,6 +294,8 @@ export async function startLanServer(bridge, config) {
       pushUrl,
       pairCode,
       pairToken,
+      language: settingsSnap?.settings?.language || '',
+      antigravityTheme: settingsSnap?.antigravityTheme || 'auto',
       localUrl: `http://127.0.0.1:${port}`,
       consoleUrl: `http://127.0.0.1:${port}/console`,
       lanUrls
@@ -317,7 +343,11 @@ export async function startLanServer(bridge, config) {
           sendJson(res, 200, { ok: true }, { 'Set-Cookie': issueSessionCookie() });
           return;
         }
-        sendJson(res, 401, { ok: false, error: '配对码不正确，请核对电脑端托盘窗口中的 6 位数字。' });
+        const isZh = /^zh/i.test(String(bridge.getSettingsSnapshot()?.settings?.language || ''));
+        sendJson(res, 401, {
+          ok: false,
+          error: isZh ? '配对码不正确，请核对电脑端显示的 6 位数字。' : 'Invalid pair code. Check the 6-digit code on your PC.'
+        });
         return;
       }
 
@@ -404,6 +434,7 @@ export async function startLanServer(bridge, config) {
           ok: true,
           readonly: true,
           authEnabled,
+          language: bridge.getSettingsSnapshot()?.settings?.language || '',
           clients: hub.getClientCount(),
           serverTimeMs: Date.now()
         });

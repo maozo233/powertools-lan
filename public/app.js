@@ -14,7 +14,9 @@ const CHART_COLORS = ['#4285f4', '#34a853', '#a142f4', '#fbbc04', '#ea4335', '#2
 const ICON_STACKS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L3 8l9 5 9-5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 18l9 5 9-5"/></svg>`;
 const ICON_RECEIPT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21V3z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>`;
 const ICON_PIN_WIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`;
-const ICON_MINI_ENTER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><rect x="11" y="11" width="7" height="6" rx="1.2" fill="currentColor" opacity="0.22"/><rect x="11" y="11" width="7" height="6" rx="1.2"/></svg>`;
+const ICON_BELL_ON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+const ICON_BELL_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
+const ICON_MINI_ENTER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>`;
 const ICON_MINI_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
 
 const orbCtrl = createProgressOrbController(44);
@@ -50,6 +52,7 @@ const state = {
   sse: null,
   sseState: 'connecting',
   theme: 'auto',
+  alertsEnabled: localStorage.getItem('pt-lan-alerts') !== '0',
   prevSessionStatus: new Map(),
   audioCtx: null,
   authRequired: false
@@ -138,6 +141,93 @@ function playClickSound() {
   } catch {}
 }
 
+function playCloseSound() {
+  const ctx = unlockAudio();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+
+    // 1) Gentle light muted "tong" body (softer, less heavy bass)
+    const osc = ctx.createOscillator();
+    const bodyFilter = ctx.createBiquadFilter();
+    const bodyGain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(255, now);
+    osc.frequency.exponentialRampToValueAtTime(132, now + 0.075);
+
+    bodyFilter.type = 'lowpass';
+    bodyFilter.frequency.setValueAtTime(320, now);
+    bodyFilter.Q.setValueAtTime(0.7, now);
+
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.13, now + 0.007);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.115);
+
+    osc.connect(bodyFilter);
+    bodyFilter.connect(bodyGain);
+    bodyGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.125);
+
+    // 2) Soft airy breath puff ("气声") blended smoothly over the muted body
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * 0.085));
+    const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const airFilter = ctx.createBiquadFilter();
+    airFilter.type = 'bandpass';
+    airFilter.frequency.setValueAtTime(720, now);
+    airFilter.Q.setValueAtTime(0.85, now);
+
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.0001, now);
+    airGain.gain.linearRampToValueAtTime(0.065, now + 0.01);
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+
+    noise.connect(airFilter);
+    airFilter.connect(airGain);
+    airGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.09);
+  } catch {}
+}
+
+// Task alert chimes: controlled by the topbar bell toggle (never affects button click / close sounds)
+function playAlertTone(kind = 'complete', { forceTest = false } = {}) {
+  if (!forceTest && !state.alertsEnabled) return;
+  const ctx = unlockAudio();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const notes = kind === 'error'
+      ? [{ f: 392, t: 0, d: 0.16 }, { f: 311, t: 0.18, d: 0.24 }]
+      : kind === 'start'
+        ? [{ f: 659.25, t: 0, d: 0.13 }]
+        : kind === 'test'
+          ? [{ f: 587.33, t: 0, d: 0.12 }]
+          : [{ f: 523.25, t: 0, d: 0.14 }, { f: 659.25, t: 0.12, d: 0.14 }, { f: 783.99, t: 0.24, d: 0.28 }];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.f, now + n.t);
+      gain.gain.setValueAtTime(0.0001, now + n.t);
+      gain.gain.exponentialRampToValueAtTime(kind === 'start' ? 0.11 : 0.14, now + n.t + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.t);
+      osc.stop(now + n.t + n.d + 0.02);
+    }
+  } catch {}
+}
+
 function triggerHaptics(kind = 'complete') {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -217,6 +307,7 @@ function notifyTaskFinished(session, kind = 'complete') {
     : (isEn ? 'Task Completed' : '任务已完成');
   const body = session?.title || session?.conversationId || '';
   showToast(title, body, kind);
+  playAlertTone(kind);
   triggerHaptics(kind);
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
@@ -248,6 +339,10 @@ function trackSessionTransitions(sessions, allowAlert = true) {
     state.prevSessionStatus.set(s.conversationId, cur);
   }
 
+  if (allowAlert && started.length > 0) {
+    playAlertTone('start');
+  }
+
   return { started, finished };
 }
 
@@ -268,10 +363,47 @@ function syncQuotaToneAttr() {
   document.documentElement.setAttribute('data-agy-sb-quota-tone', computeQuotaTone());
 }
 
-function applyTheme() {
+let lastAppliedDark = null;
+let lastAppliedCustomCssKey = null;
+let colorTransitionTimer = null;
+
+function runTopLeftColorSweep(applyDomFn) {
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (!reduced && typeof document.startViewTransition === 'function') {
+    try {
+      const vt = document.startViewTransition(() => {
+        applyDomFn();
+      });
+      vt.ready.then(() => {
+        const endR = Math.hypot(window.innerWidth, window.innerHeight);
+        document.documentElement.animate(
+          {
+            clipPath: [
+              'circle(0px at 0px 0px)',
+              `circle(${Math.ceil(endR)}px at 0px 0px)`
+            ]
+          },
+          {
+            duration: 520,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)'
+          }
+        );
+      }).catch(() => {});
+      return;
+    } catch {}
+  }
+  // Smooth CSS color easing fallback
+  document.documentElement.classList.add('pt-color-transition');
+  applyDomFn();
+  clearTimeout(colorTransitionTimer);
+  colorTransitionTimer = setTimeout(() => {
+    document.documentElement.classList.remove('pt-color-transition');
+  }, 420);
+}
+
+function commitThemeDom(isDark) {
   document.documentElement.setAttribute('data-theme', state.theme);
-  const isDark = state.theme === 'dark' ||
-    (state.theme === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
   document.documentElement.classList.toggle('dark', Boolean(isDark));
   const metaTheme = $('meta-theme-color');
   if (metaTheme) {
@@ -281,6 +413,32 @@ function applyTheme() {
     window.chrome?.webview?.postMessage({ type: 'theme', isDark: Boolean(isDark) });
   } catch {}
   orbCtrl.redrawTheme();
+}
+
+function applyTheme() {
+  const isDark = Boolean(
+    state.theme === 'dark' ||
+    (state.theme === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches)
+  );
+  if (lastAppliedDark !== null && lastAppliedDark !== isDark) {
+    lastAppliedDark = isDark;
+    runTopLeftColorSweep(() => commitThemeDom(isDark));
+    return;
+  }
+  lastAppliedDark = isDark;
+  commitThemeDom(isDark);
+}
+
+function renderNotifyBtn() {
+  const btn = $('notify-btn');
+  if (!btn) return;
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
+  btn.classList.toggle('active', Boolean(state.alertsEnabled));
+  btn.setAttribute('aria-pressed', state.alertsEnabled ? 'true' : 'false');
+  btn.title = state.alertsEnabled
+    ? (isZh ? '静音任务提醒' : 'Mute task alerts')
+    : (isZh ? '开启任务提醒' : 'Enable task alerts');
+  btn.innerHTML = state.alertsEnabled ? ICON_BELL_ON : ICON_BELL_OFF;
 }
 
 function renderPinBtn() {
@@ -307,6 +465,7 @@ function renderMiniBtn() {
 }
 
 let miniAutoCollapseTimer = null;
+let miniIdleDimTimer = null;
 
 function chooseMiniExitPosition() {
   const m = state.screenMargins || {};
@@ -321,6 +480,9 @@ function chooseMiniExitPosition() {
 
 function updateMiniExitBtn() {
   const btn = $('mini-exit-btn');
+  if (!state.miniMode) {
+    document.body.classList.remove('pt-mini-inactive');
+  }
   if (!btn) return;
   if (!state.miniMode) {
     btn.classList.remove('visible');
@@ -335,6 +497,9 @@ function updateMiniExitBtn() {
 function cancelMiniAutoCollapse() {
   clearTimeout(miniAutoCollapseTimer);
   miniAutoCollapseTimer = null;
+  clearTimeout(miniIdleDimTimer);
+  miniIdleDimTimer = null;
+  document.body.classList.remove('pt-mini-inactive');
 }
 
 function collapseAllMiniTabs() {
@@ -345,23 +510,77 @@ function collapseAllMiniTabs() {
   state.quotaExpanded = false;
   state.activeTasksExpanded = false;
   state.toolsExpanded = false;
-  renderBackgroundTasks();
-  renderTaskProgressCard();
+
+  // Toggle classes in place without rebuilding innerHTML so the 380ms CSS grid collapse animation plays smoothly
+  const bgBtn = $('bg-tasks-toggle');
+  const bgWrap = $('bg-tasks-collapse');
+  const bgTag = $('bg-tasks-tag');
+  if (bgBtn) {
+    bgBtn.classList.add('collapsed');
+    bgBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (bgWrap) bgWrap.classList.add('collapsed');
+  if (bgTag) bgTag.hidden = false;
+
+  const progBtn = $('tp-progress-toggle');
+  const progWrap = $('tp-main-collapse');
+  const headElapsed = $('tp-head-elapsed');
+  if (progBtn) {
+    progBtn.classList.add('collapsed');
+    progBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (progWrap) progWrap.classList.add('collapsed');
+  if (headElapsed) headElapsed.hidden = false;
+
+  const toolsBtn = $('tp-tools-toggle');
+  const tlWrap = $('tp-timeline-wrap');
+  if (toolsBtn) {
+    toolsBtn.classList.add('collapsed');
+    toolsBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (tlWrap) tlWrap.classList.add('collapsed');
+
+  const qBtn = $('tp-quota-toggle');
+  const qWrap = $('tp-quota-collapse');
+  const qPill = $('tp-quota-pill');
+  const qReset = $('tp-quota-reset');
+  if (qBtn) {
+    qBtn.classList.add('collapsed');
+    qBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (qWrap) qWrap.classList.add('collapsed');
+  if (qPill) qPill.hidden = false;
+  if (qReset) qReset.hidden = !qReset.textContent;
+
   scheduleFitHeight(390, { forceAuto: true });
 }
 
 function scheduleMiniAutoCollapse() {
   if (!state.miniMode) return;
-  cancelMiniAutoCollapse();
+  clearTimeout(miniAutoCollapseTimer);
+  clearTimeout(miniIdleDimTimer);
+  // 2s: smoothly collapse expanded tabs
   miniAutoCollapseTimer = setTimeout(() => {
+    if (!state.miniMode) return;
     collapseAllMiniTabs();
   }, 2000);
+  // 5s: smoothly dim & frost mini window (380ms transition)
+  miniIdleDimTimer = setTimeout(() => {
+    if (!state.miniMode) return;
+    document.body.classList.add('pt-mini-inactive');
+  }, 5000);
 }
 
 function enterMiniMode() {
   if (state.miniMode) return;
   closeMobileSidebar();
   state.prevTopMostBeforeMini = Boolean(state.topMost);
+  state.prevExpandedBeforeMini = {
+    progressExpanded: Boolean(state.progressExpanded),
+    quotaExpanded: Boolean(state.quotaExpanded),
+    activeTasksExpanded: Boolean(state.activeTasksExpanded),
+    toolsExpanded: Boolean(state.toolsExpanded)
+  };
   state.miniMode = true;
   state.view = 'progress';
   $('view-progress').hidden = false;
@@ -391,23 +610,50 @@ function enterMiniMode() {
   scheduleFitHeight(0, { forceAuto: true });
 }
 
+function syncTopbarMinWidth() {
+  if (!window.chrome?.webview || state.miniMode) return;
+  requestAnimationFrame(() => {
+    try {
+      const tbLeft = document.querySelector('.topbar-left');
+      const tbRight = document.querySelector('.topbar-right');
+      if (!tbLeft || !tbRight) return;
+      const leftW = Math.ceil(tbLeft.scrollWidth);
+      const rightW = Math.ceil(tbRight.scrollWidth);
+      // 40px app-shell horiz padding + 22px topbar padding/border + 16px breathing gap between left & right
+      const minW = Math.max(416, leftW + rightW + 78);
+      window.chrome.webview.postMessage({ type: 'setMinWidth', width: minW });
+    } catch {}
+  });
+}
+
 function exitMiniMode() {
   if (!state.miniMode) return;
   cancelMiniAutoCollapse();
   state.miniMode = false;
   document.body.classList.remove('pt-mini-mode');
+
+  if (state.prevExpandedBeforeMini) {
+    state.progressExpanded = state.prevExpandedBeforeMini.progressExpanded;
+    state.quotaExpanded = state.prevExpandedBeforeMini.quotaExpanded;
+    state.activeTasksExpanded = state.prevExpandedBeforeMini.activeTasksExpanded;
+    state.toolsExpanded = state.prevExpandedBeforeMini.toolsExpanded;
+  }
+
   renderMiniBtn();
   updateMiniExitBtn();
+  renderBackgroundTasks();
+  renderTaskProgressCard();
 
   // Restore previous TopMost state
   state.topMost = Boolean(state.prevTopMostBeforeMini);
   renderPinBtn();
   try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: state.topMost }); } catch {}
   try { window.chrome?.webview?.postMessage({ type: 'setMiniMode', value: false }); } catch {}
+  syncTopbarMinWidth();
   scheduleFitHeight(0, { forceAuto: true });
 }
 
-function applyPowertoolsSettings() {
+function applyPowertoolsSettings({ skipSweep = false } = {}) {
   const s = state.settings || {};
   const l = lang();
   const root = document.documentElement;
@@ -448,17 +694,40 @@ function applyPowertoolsSettings() {
   }
 
   const styleEl = $('pt-custom-css');
-  if (styleEl) styleEl.textContent = s.customCssEnabled ? (state.customCss || '') : '';
+  const nextCustomCss = s.customCssEnabled ? (state.customCss || '') : '';
+  const customCssChanged = lastAppliedCustomCssKey !== null && lastAppliedCustomCssKey !== nextCustomCss;
+  lastAppliedCustomCssKey = nextCustomCss;
+
+  const isDarkNow = Boolean(
+    state.theme === 'dark' ||
+    (state.theme === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches)
+  );
+  const themeChanged = lastAppliedDark !== null && lastAppliedDark !== isDarkNow;
+
+  if (skipSweep) {
+    if (styleEl) styleEl.textContent = nextCustomCss;
+    lastAppliedDark = isDarkNow;
+    commitThemeDom(isDarkNow);
+  } else if (customCssChanged && !themeChanged && styleEl) {
+    runTopLeftColorSweep(() => {
+      styleEl.textContent = nextCustomCss;
+      commitThemeDom(isDarkNow);
+    });
+  } else {
+    if (styleEl) styleEl.textContent = nextCustomCss;
+    applyTheme();
+  }
 
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     if (key) el.textContent = t(l, key);
   });
 
-  applyTheme();
+  renderNotifyBtn();
   renderPinBtn();
   renderMiniBtn();
   renderSseStatus();
+  syncTopbarMinWidth();
 }
 
 function renderSseStatus() {
@@ -592,8 +861,14 @@ function renderSidebarProjects() {
       const group = btn.closest('.proj-group');
       const pid = group?.getAttribute('data-proj-id');
       if (!pid) return;
-      if (state.collapsedProjects.has(pid)) state.collapsedProjects.delete(pid);
-      else state.collapsedProjects.add(pid);
+      const willCollapse = !state.collapsedProjects.has(pid);
+      if (willCollapse) {
+        state.collapsedProjects.add(pid);
+        playCloseSound();
+      } else {
+        state.collapsedProjects.delete(pid);
+        playClickSound();
+      }
       group.classList.toggle('collapsed');
     });
   });
@@ -882,6 +1157,7 @@ function renderTaskProgressCard() {
     `;
     const onToggleProg = () => {
       state.progressExpanded = !state.progressExpanded;
+      if (state.progressExpanded) playClickSound(); else playCloseSound();
       const head = $('tp-progress-toggle');
       const wrap = $('tp-main-collapse');
       const badge = $('tp-count-badge');
@@ -898,6 +1174,7 @@ function renderTaskProgressCard() {
     $('tp-progress-toggle')?.addEventListener('click', onToggleProg);
     $('tp-tools-toggle')?.addEventListener('click', () => {
       state.toolsExpanded = !state.toolsExpanded;
+      if (state.toolsExpanded) playClickSound(); else playCloseSound();
       const btn = $('tp-tools-toggle');
       const wrap = $('tp-timeline-wrap');
       if (btn) {
@@ -961,6 +1238,7 @@ function renderTaskProgressCard() {
   $('tp-quota-slot').innerHTML = compactQuotaHtml;
   $('tp-quota-toggle')?.addEventListener('click', () => {
     state.quotaExpanded = !state.quotaExpanded;
+    if (state.quotaExpanded) playClickSound(); else playCloseSound();
     const btn = $('tp-quota-toggle');
     const wrap = $('tp-quota-collapse');
     const pill = $('tp-quota-pill');
@@ -1097,6 +1375,7 @@ function renderBackgroundTasks() {
 
   $('bg-tasks-toggle')?.addEventListener('click', () => {
     state.activeTasksExpanded = !state.activeTasksExpanded;
+    if (state.activeTasksExpanded) playClickSound(); else playCloseSound();
     const btn = $('bg-tasks-toggle');
     const wrap = $('bg-tasks-collapse');
     const tag = $('bg-tasks-tag');
@@ -1129,13 +1408,52 @@ function renderOverviewView() {
 
   if (pillsEl && !pillsEl.dataset.wheelBound) {
     pillsEl.dataset.wheelBound = '1';
+    pillsEl.setAttribute('data-no-drag', 'true');
     pillsEl.addEventListener('wheel', e => {
       if (pillsEl.scrollWidth <= pillsEl.clientWidth) return;
       if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && e.deltaY !== 0) {
         e.preventDefault();
-        pillsEl.scrollLeft += e.deltaY;
+        e.stopPropagation();
+        pillsEl.scrollLeft += e.deltaY * 0.5;
       }
     }, { passive: false });
+
+    // Press-and-drag horizontal scrolling on range-pills (with 5px threshold so click still switches range)
+    let pillDrag = null;
+    let suppressPillClickUntil = 0;
+    pillsEl.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      pillDrag = { x: e.clientX, startScroll: pillsEl.scrollLeft, moved: false };
+    });
+    window.addEventListener('pointermove', e => {
+      if (!pillDrag) return;
+      if ((e.buttons & 1) === 0) {
+        pillsEl.classList.remove('dragging');
+        pillDrag = null;
+        return;
+      }
+      const dx = e.clientX - pillDrag.x;
+      if (!pillDrag.moved && Math.abs(dx) >= 5) {
+        pillDrag.moved = true;
+        pillsEl.classList.add('dragging');
+      }
+      if (pillDrag.moved) {
+        pillsEl.scrollLeft = pillDrag.startScroll - dx;
+      }
+    });
+    const endPillDrag = () => {
+      if (pillDrag?.moved) suppressPillClickUntil = Date.now() + 260;
+      pillsEl.classList.remove('dragging');
+      pillDrag = null;
+    };
+    window.addEventListener('pointerup', endPillDrag);
+    window.addEventListener('pointercancel', endPillDrag);
+    pillsEl.addEventListener('click', e => {
+      if (Date.now() < suppressPillClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
   }
 
   const activeRange = state.overviewRange || ov?.rangePreset || state.settings?.overviewRange || 'weeklyQuota';
@@ -1236,8 +1554,10 @@ function renderLanView() {
   const pushEl = $('card-lan-push');
   if (!shareEl || !pushEl) return;
   const info = state.localInfo;
+  // Use Chinese only when Powertools language is explicitly Chinese; English for all other languages
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
   if (!info) {
-    shareEl.innerHTML = `<div class="empty-hint">${escapeHtml(t(lang(), 'loading'))}</div>`;
+    shareEl.innerHTML = `<div class="empty-hint">${escapeHtml(isZh ? '加载中…' : 'Loading…')}</div>`;
     return;
   }
   const list = info.lanUrls?.length
@@ -1246,9 +1566,13 @@ function renderLanView() {
   if (state.lanIfaceIdx >= list.length) state.lanIfaceIdx = 0;
   const cur = list[state.lanIfaceIdx];
 
+  const fwCmd = `netsh advfirewall firewall add rule name="Powertools LAN" dir=in action=allow protocol=TCP localport=${info.port}`;
+  const ICON_COPY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+  const ICON_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+
   shareEl.innerHTML = `
     <div class="card-header">
-      <h3 class="card-title">局域网扫码访问</h3>
+      <h3 class="card-title">${isZh ? '局域网扫码访问' : 'LAN QR Access'}</h3>
       <span class="tp-count-badge">:${info.port}</span>
     </div>
     <div class="lan-grid">
@@ -1256,17 +1580,17 @@ function renderLanView() {
         <img src="/api/local/qr.svg?url=${encodeURIComponent(cur.qrUrl)}" alt="LAN QR Code" />
       </div>
       <div class="lan-info">
-        <span class="lan-field-label">局域网网卡（手机请连接同一 Wi-Fi）</span>
+        <span class="lan-field-label">${isZh ? '局域网网卡（手机请连接同一 Wi-Fi）' : 'Network Interface (connect phone to the same Wi-Fi)'}</span>
         <select id="lan-iface-sel" class="lan-select">
           ${list.map((x, i) => `<option value="${i}" ${i === state.lanIfaceIdx ? 'selected' : ''}>${escapeHtml(x.name)} (${escapeHtml(x.ip)})</option>`).join('')}
         </select>
-        <span class="lan-field-label">6 位配对码（扫码直连自动免输）</span>
-        <div class="lan-code">${info.authEnabled ? escapeHtml(info.pairCode) : '免密模式'}</div>
+        <span class="lan-field-label">${isZh ? '6 位配对码（扫码直连自动免输）' : '6-Digit Pair Code (auto-paired via QR scan)'}</span>
+        <div class="lan-code">${info.authEnabled ? escapeHtml(info.pairCode) : (isZh ? '免密模式' : 'Open Access')}</div>
         <div class="lan-url-box">${escapeHtml(cur.qrUrl)}</div>
         <div class="lan-actions">
-          <button id="lan-copy-btn" class="agy-btn primary" type="button">复制扫码链接</button>
-          <button id="lan-rotate-btn" class="agy-btn" type="button">刷新配对码</button>
-          <button id="lan-auth-btn" class="agy-btn" type="button">${info.authEnabled ? '关闭配对保护' : '开启配对保护'}</button>
+          <button id="lan-copy-btn" class="agy-btn primary" type="button">${isZh ? '复制扫码链接' : 'Copy QR Link'}</button>
+          <button id="lan-rotate-btn" class="agy-btn" type="button">${isZh ? '刷新配对码' : 'Rotate Code'}</button>
+          <button id="lan-auth-btn" class="agy-btn" type="button">${info.authEnabled ? (isZh ? '关闭配对保护' : 'Disable Auth') : (isZh ? '开启配对保护' : 'Enable Auth')}</button>
         </div>
       </div>
     </div>
@@ -1274,18 +1598,26 @@ function renderLanView() {
 
   pushEl.innerHTML = `
     <div class="card-header">
-      <h3 class="card-title">任务完成推送（锁屏 / 静音提醒）</h3>
-      <span class="card-sub">Bark · ntfy · 飞书 · 钉钉 · 企微</span>
+      <div class="card-title-group">
+        <h3 class="card-title">${isZh ? '任务完成推送' : 'Task Completion Push'}</h3>
+        <span class="card-title-sub">${isZh ? '锁屏 / 静音提醒' : 'Lock-screen / Silent Alerts'}</span>
+      </div>
+      <span class="card-sub nowrap">${isZh ? 'Bark · ntfy · 飞书 · 钉钉 · 企微' : 'Bark · ntfy · Webhook'}</span>
     </div>
     <div class="lan-info">
       <div class="lan-push-row">
-        <input id="lan-push-input" class="lan-input" type="url" value="${escapeHtml(info.pushUrl || '')}" placeholder="https://api.day.app/你的BarkKey 或 https://ntfy.sh/你的主题" />
-        <button id="lan-push-save" class="agy-btn primary" type="button">保存</button>
-        <button id="lan-push-test" class="agy-btn" type="button">测试推送</button>
+        <input id="lan-push-input" class="lan-input" type="url" value="${escapeHtml(info.pushUrl || '')}" placeholder="${isZh ? 'https://api.day.app/你的BarkKey 或 https://ntfy.sh/你的主题' : 'https://api.day.app/YourBarkKey or https://ntfy.sh/topic'}" />
+        <button id="lan-push-save" class="agy-btn primary" type="button">${isZh ? '保存' : 'Save'}</button>
+        <button id="lan-push-test" class="agy-btn" type="button">${isZh ? '测试推送' : 'Test Push'}</button>
       </div>
       <div class="lan-hint">
-        配置后，即使关闭本窗口或手机锁屏静音，只要任务栏托盘仍在运行，任务完成时就会自动推送通知到手机。<br/>
-        若手机扫码打不开网页，请在管理员 PowerShell 中放行端口：<code>netsh advfirewall firewall add rule name="Powertools LAN" dir=in action=allow protocol=TCP localport=${info.port}</code>
+        <div>${isZh
+          ? '配置后，即使关闭本窗口或手机锁屏静音，只要任务栏托盘仍在运行，任务完成时就会自动推送通知到手机。<br/>若手机扫码打不开网页，请在管理员 PowerShell 中放行端口：'
+          : 'Once configured, completion alerts are pushed automatically while the system tray stays running.<br/>If your phone cannot reach the page, allow the port in an elevated PowerShell:'}</div>
+        <div class="lan-cmd-box" data-no-drag="true">
+          <code class="lan-cmd-code">${escapeHtml(fwCmd)}</code>
+          <button id="lan-fw-copy" class="lan-cmd-copy" type="button" title="${isZh ? '复制命令' : 'Copy command'}" aria-label="Copy command">${ICON_COPY}</button>
+        </div>
       </div>
     </div>
   `;
@@ -1298,7 +1630,25 @@ function renderLanView() {
     try {
       await navigator.clipboard.writeText(cur.qrUrl);
       const btn = $('lan-copy-btn');
-      if (btn) { btn.textContent = '已复制 ✓'; setTimeout(() => { btn.textContent = '复制扫码链接'; }, 1400); }
+      if (btn) {
+        btn.textContent = isZh ? '已复制 ✓' : 'Copied ✓';
+        setTimeout(() => { btn.textContent = isZh ? '复制扫码链接' : 'Copy QR Link'; }, 1400);
+      }
+    } catch {}
+  });
+  $('lan-fw-copy')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(fwCmd);
+      const btn = $('lan-fw-copy');
+      if (btn) {
+        btn.classList.add('copied');
+        btn.innerHTML = ICON_CHECK;
+        showCornerToast(isZh ? '已复制放行命令' : 'Command copied', '', 'info', btn);
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.innerHTML = ICON_COPY;
+        }, 1500);
+      }
     } catch {}
   });
   $('lan-rotate-btn')?.addEventListener('click', async () => {
@@ -1312,16 +1662,24 @@ function renderLanView() {
   $('lan-push-save')?.addEventListener('click', async () => {
     const val = ($('lan-push-input')?.value || '').trim();
     state.localInfo = await apiGet(`/api/local/set-push?url=${encodeURIComponent(val)}`);
-    showCornerToast('已保存推送配置', val || '已清空');
+    showCornerToast(
+      isZh ? '已保存推送配置' : 'Push settings saved',
+      val || (isZh ? '已清空' : 'Cleared'),
+      'info',
+      $('lan-push-save')
+    );
   });
   $('lan-push-test')?.addEventListener('click', async () => {
     const val = ($('lan-push-input')?.value || '').trim();
-    if (!val) { showCornerToast('请先填写推送地址', '', 'error'); return; }
+    if (!val) {
+      showCornerToast(isZh ? '请先填写推送地址' : 'Enter a webhook URL first', '', 'error', $('lan-push-test'));
+      return;
+    }
     await apiGet(`/api/local/set-push?url=${encodeURIComponent(val)}`);
     const res = await fetch(`/api/local/test-push?url=${encodeURIComponent(val)}`, { cache: 'no-store' });
     const body = await res.json();
-    if (body.ok) showCornerToast('测试推送已发送');
-    else showCornerToast('测试推送失败', body.error || '', 'error');
+    if (body.ok) showCornerToast(isZh ? '测试推送已发送' : 'Test push sent', '', 'info', $('lan-push-test'));
+    else showCornerToast(isZh ? '测试推送失败' : 'Test push failed', body.error || '', 'error', $('lan-push-test'));
   });
 }
 
@@ -1391,10 +1749,22 @@ function computeDesiredWidgetHeight() {
   return Math.min(cap, Math.ceil(desired));
 }
 
+function isMiniAnyExpanded() {
+  return Boolean(
+    state.miniMode &&
+    (state.progressExpanded || state.quotaExpanded || state.activeTasksExpanded || state.toolsExpanded)
+  );
+}
+
+let holdShrinkUntil = 0;
+
 function scheduleFitHeight(delayMs = 30, { forceAuto = false } = {}) {
   if (!window.chrome?.webview) return;
   if (forceAuto) userManualHeightCap = null;
   if (manualResizeActive) return;
+  if (delayMs >= 300) {
+    holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + delayMs);
+  }
   clearTimeout(fitHeightTimer);
   const runFit = () => {
     if (manualResizeActive) return;
@@ -1402,11 +1772,16 @@ function scheduleFitHeight(delayMs = 30, { forceAuto = false } = {}) {
       try {
         const desired = computeDesiredWidgetHeight();
         lastFitHeight = desired;
-        window.chrome.webview.postMessage({ type: 'fitHeight', height: desired });
+        window.chrome.webview.postMessage({
+          type: 'fitHeight',
+          height: desired,
+          miniExpanded: isMiniAnyExpanded()
+        });
       } catch {}
     });
   };
   if (delayMs <= 0) {
+    holdShrinkUntil = 0;
     runFit();
     return;
   }
@@ -1414,11 +1789,18 @@ function scheduleFitHeight(delayMs = 30, { forceAuto = false } = {}) {
   try {
     const peek = computeDesiredWidgetHeight();
     if (peek > lastFitHeight) {
+      holdShrinkUntil = 0;
       lastFitHeight = peek;
-      window.chrome.webview.postMessage({ type: 'fitHeight', height: peek });
+      window.chrome.webview.postMessage({
+        type: 'fitHeight',
+        height: peek,
+        miniExpanded: isMiniAnyExpanded()
+      });
     }
   } catch {}
-  fitHeightTimer = setTimeout(runFit, delayMs);
+  const remainingHold = Math.max(0, holdShrinkUntil - Date.now());
+  const effectiveDelay = Math.max(delayMs, remainingHold);
+  fitHeightTimer = setTimeout(runFit, effectiveDelay);
 }
 
 let viewSwitchTimer = null;
@@ -1647,15 +2029,53 @@ function connectSse() {
   es.addEventListener('settings', ev => {
     try {
       const data = JSON.parse(ev.data);
+      const prevSettings = state.settings || {};
+      const prevCustomCss = state.customCss || '';
+      const prevTheme = state.theme;
+      const prevLang = lang();
+      const prevDark = Boolean(
+        prevTheme === 'dark' ||
+        (prevTheme === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches)
+      );
+
       state.settings = data.settings || state.settings;
       state.customCss = data.customCss || '';
       if (data.antigravityTheme) state.theme = data.antigravityTheme;
-      applyPowertoolsSettings();
-      renderSidebarProjects();
-      renderBackgroundTasks();
-      renderTaskProgressCard();
-      renderQuotaCards();
-      renderOverviewView();
+
+      const nextSettings = state.settings || {};
+      const nextLang = lang();
+      const nextDark = Boolean(
+        state.theme === 'dark' ||
+        (state.theme === 'auto' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches)
+      );
+      const visualChanged =
+        prevDark !== nextDark ||
+        prevLang !== nextLang ||
+        (prevSettings.customCssEnabled ? prevCustomCss : '') !== (nextSettings.customCssEnabled ? state.customCss : '') ||
+        prevSettings.compact !== nextSettings.compact ||
+        prevSettings.customFont !== nextSettings.customFont ||
+        prevSettings.customFontWeight !== nextSettings.customFontWeight ||
+        prevSettings.currency !== nextSettings.currency ||
+        prevSettings.tokenUnit !== nextSettings.tokenUnit ||
+        prevSettings.sidebarRunningBeamPalette !== nextSettings.sidebarRunningBeamPalette ||
+        prevSettings.sidebarRunningBeamStyle !== nextSettings.sidebarRunningBeamStyle ||
+        prevSettings.composerWorkingBeamPalette !== nextSettings.composerWorkingBeamPalette;
+
+      const commitAll = () => {
+        applyPowertoolsSettings({ skipSweep: true });
+        renderSidebarProjects();
+        renderBackgroundTasks();
+        renderTaskProgressCard();
+        renderQuotaCards();
+        renderOverviewView();
+        if (state.isLocal && state.localInfo) renderLanView();
+      };
+
+      if (visualChanged) {
+        runTopLeftColorSweep(commitAll);
+      } else {
+        commitAll();
+      }
     } catch {}
   });
 
@@ -1680,22 +2100,30 @@ function connectSse() {
   });
 }
 
-function showPairModal() {
+async function showPairModal() {
   state.authRequired = true;
   if (state.sse) { state.sse.close(); state.sse = null; }
   if ($('pair-overlay')) return;
+  let ptLang = state.settings?.language || '';
+  if (!ptLang) {
+    try {
+      const h = await fetch('/api/health', { cache: 'no-store' }).then(r => r.json());
+      if (h?.language) ptLang = h.language;
+    } catch {}
+  }
+  const isZh = /^zh/i.test(String(ptLang));
   const overlay = document.createElement('div');
   overlay.id = 'pair-overlay';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(10,12,16,0.68);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px;';
   overlay.innerHTML = `
     <div style="width:100%;max-width:360px;background:var(--card);border:1px solid var(--border-strong);border-radius:16px;padding:22px;box-shadow:0 16px 48px rgba(0,0,0,0.3);">
-      <h3 style="margin:0 0 6px;font-size:16px;">设备配对验证 / Pair Device</h3>
-      <p style="margin:0 0 14px;font-size:12.5px;color:var(--muted-foreground);">请输入电脑端 Powertools-LAN 显示的 6 位配对码，或直接扫码免密进入。</p>
+      <h3 style="margin:0 0 6px;font-size:16px;">${isZh ? '设备配对验证' : 'Pair Device'}</h3>
+      <p style="margin:0 0 14px;font-size:12.5px;color:var(--muted-foreground);">${isZh ? '请输入电脑端 Powertools-LAN 显示的 6 位配对码，或直接扫码免密进入。' : 'Enter the 6-digit pair code shown in Powertools-LAN on your PC, or scan the QR code to connect directly.'}</p>
       <form id="pair-form" style="display:flex;flex-direction:column;gap:10px;">
-        <input id="pair-code-input" type="text" inputmode="numeric" maxlength="64" autocomplete="one-time-code" placeholder="6 位配对码"
+        <input id="pair-code-input" type="text" inputmode="numeric" maxlength="64" autocomplete="one-time-code" placeholder="${isZh ? '6 位配对码' : '6-digit pair code'}"
           style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--secondary);color:var(--foreground);font-size:18px;letter-spacing:0.2em;text-align:center;font-weight:700;" />
         <div id="pair-error" style="font-size:12px;color:var(--danger);min-height:16px;"></div>
-        <button type="submit" style="padding:10px;border-radius:10px;border:none;background:var(--primary);color:#fff;font-weight:600;font-size:14px;cursor:pointer;">验证并连接</button>
+        <button type="submit" style="padding:10px;border-radius:10px;border:none;background:var(--primary);color:#fff;font-weight:600;font-size:14px;cursor:pointer;">${isZh ? '验证并连接' : 'Verify & Connect'}</button>
       </form>
     </div>
   `;
@@ -1710,14 +2138,14 @@ function showPairModal() {
       const res = await fetch(`/api/auth/pair?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
       const body = await res.json();
       if (!res.ok || !body.ok) {
-        $('pair-error').textContent = body.error || '配对码无效';
+        $('pair-error').textContent = body.error || (isZh ? '配对码无效' : 'Invalid pair code');
         return;
       }
       overlay.remove();
       state.authRequired = false;
       await bootstrap();
     } catch {
-      $('pair-error').textContent = '网络请求失败';
+      $('pair-error').textContent = isZh ? '网络请求失败' : 'Network request failed';
     }
   });
 }
@@ -1731,12 +2159,12 @@ async function bootstrap() {
     state.isLocal = Boolean(data.isLocal);
     const lanWrap = $('lan-overview-wrap');
     if (lanWrap) lanWrap.hidden = !state.isLocal;
-    if (state.isLocal) loadLocalLanInfo();
     state.settings = data.settings || {};
     state.customCss = data.customCss || '';
     if (data.antigravityTheme) state.theme = data.antigravityTheme;
     state.currencyMeta = data.currencyMeta || {};
     state.fxRates = data.fxRates || {};
+    if (state.isLocal) loadLocalLanInfo();
     state.sessions = data.sessions || [];
     state.projects = data.projects || [];
     state.pinnedIds = data.pinnedIds || [];
@@ -1801,10 +2229,21 @@ setInterval(() => {
 
 $('tab-progress')?.addEventListener('click', () => setView('progress'));
 $('tab-overview')?.addEventListener('click', () => setView('overview'));
-$('sidebar-open-btn')?.addEventListener('click', openMobileSidebar);
-$('sidebar-close-btn')?.addEventListener('click', closeMobileSidebar);
-$('sidebar-backdrop')?.addEventListener('click', closeMobileSidebar);
+$('sidebar-open-btn')?.addEventListener('click', () => {
+  const willClose = $('sidebar')?.classList.contains('open');
+  if (willClose) playCloseSound(); else playClickSound();
+  openMobileSidebar();
+});
+$('sidebar-close-btn')?.addEventListener('click', () => {
+  playCloseSound();
+  closeMobileSidebar();
+});
+$('sidebar-backdrop')?.addEventListener('click', () => {
+  playCloseSound();
+  closeMobileSidebar();
+});
 $('window-close-btn')?.addEventListener('click', () => {
+  playCloseSound();
   const shell = document.querySelector('.app-shell');
   if (shell) {
     shell.classList.remove('pt-app-entering');
@@ -1814,8 +2253,30 @@ $('window-close-btn')?.addEventListener('click', () => {
     try { window.chrome?.webview?.postMessage({ type: 'close' }); } catch {}
   }, 300);
 });
+$('notify-btn')?.addEventListener('click', () => {
+  state.alertsEnabled = !state.alertsEnabled;
+  localStorage.setItem('pt-lan-alerts', state.alertsEnabled ? '1' : '0');
+  renderNotifyBtn();
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
+  showCornerToast(
+    state.alertsEnabled ? (isZh ? '已开启提醒' : 'Alerts enabled') : (isZh ? '已静音提醒' : 'Alerts muted'),
+    '',
+    'info',
+    $('notify-btn')
+  );
+  if (state.alertsEnabled) {
+    playAlertTone('test', { forceTest: true });
+    triggerHaptics('test');
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+  } else {
+    playCloseSound();
+  }
+});
 $('pin-btn')?.addEventListener('click', () => {
   state.topMost = !state.topMost;
+  if (state.topMost) playClickSound(); else playCloseSound();
   renderPinBtn();
   try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: state.topMost }); } catch {}
   const isEn = lang() === 'en';
@@ -1827,24 +2288,31 @@ $('pin-btn')?.addEventListener('click', () => {
   );
 });
 $('mini-btn')?.addEventListener('click', () => {
-  if (state.miniMode) exitMiniMode();
-  else enterMiniMode();
+  if (state.miniMode) {
+    playCloseSound();
+    exitMiniMode();
+  } else {
+    playClickSound();
+    enterMiniMode();
+  }
 });
 $('mini-exit-btn')?.addEventListener('click', () => {
+  playCloseSound();
   exitMiniMode();
 });
 
-// Tactile click sound: immediate on topbar/normal buttons; on draggable card headers played on click (not drag)
+// Tactile click sound: dedicated open/close controls handle their own click vs muffled "tong" sound
+const SELF_SOUND_SELECTOR = '#window-close-btn, #sidebar-open-btn, #sidebar-close-btn, #pin-btn, #mini-btn, #mini-exit-btn, #notify-btn, #tp-progress-toggle, #tp-quota-toggle, #tp-tools-toggle, #bg-tasks-toggle, .proj-header';
 document.addEventListener('pointerdown', e => {
   unlockAudio();
   const btn = e.target?.closest?.('button:not([disabled]), [role="button"]');
-  if (btn && !btn.closest('.agy-card')) {
+  if (btn && !btn.matches(SELF_SOUND_SELECTOR) && !btn.closest('.agy-card')) {
     playClickSound();
   }
 });
 document.addEventListener('click', e => {
   const btn = e.target?.closest?.('.agy-card button:not([disabled]), .agy-card [role="button"]');
-  if (btn) {
+  if (btn && !btn.matches(SELF_SOUND_SELECTOR)) {
     playClickSound();
   }
 });
@@ -1884,6 +2352,9 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
         left: Number(msg.left) || 0
       };
       updateMiniExitBtn();
+    } else if (msg.type === 'dragEnd') {
+      isHostDragging = false;
+      suppressClickUntil = Date.now() + 260;
     } else if (msg.type === 'windowShown') {
       const shell = document.querySelector('.app-shell');
       if (shell) {
@@ -2004,10 +2475,11 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
   // Unified drag-vs-click threshold (5px drag slop) so pressing & dragging even on collapsible headers moves the window cleanly
   const DRAG_SLOP_PX = 5;
   let dragCandidate = null;
+  let isHostDragging = false;
   let suppressClickUntil = 0;
 
   document.addEventListener('click', e => {
-    if (Date.now() < suppressClickUntil) {
+    if (isHostDragging || Date.now() < suppressClickUntil) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -2021,6 +2493,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
         const dist = Math.hypot(e.clientX - dragCandidate.x, e.clientY - dragCandidate.y);
         if (dist >= DRAG_SLOP_PX) {
           dragCandidate.dragged = true;
+          isHostDragging = true;
           suppressClickUntil = Date.now() + 400;
           try { window.chrome.webview.postMessage({ type: 'drag' }); } catch {}
           dragCandidate = null;
@@ -2034,9 +2507,14 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
 
   window.addEventListener('pointerup', () => {
     dragCandidate = null;
+    if (isHostDragging) {
+      isHostDragging = false;
+      suppressClickUntil = Date.now() + 260;
+    }
   });
   window.addEventListener('pointercancel', () => {
     dragCandidate = null;
+    isHostDragging = false;
   });
 
   window.addEventListener('pointerdown', e => {
@@ -2111,7 +2589,42 @@ window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change'
   if (state.theme === 'auto') applyTheme();
 });
 
+// Half-distance eased smooth vertical wheel scrolling across the app
+(() => {
+  const smoothers = new WeakMap();
+  function attachSmoothWheel(el) {
+    if (!el || smoothers.has(el)) return;
+    const st = { target: el.scrollTop, raf: 0 };
+    smoothers.set(el, st);
+    const step = () => {
+      const diff = st.target - el.scrollTop;
+      if (Math.abs(diff) < 0.6) {
+        el.scrollTop = st.target;
+        st.raf = 0;
+        return;
+      }
+      el.scrollTop += diff * 0.16;
+      st.raf = requestAnimationFrame(step);
+    };
+    el.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.deltaY === 0) return;
+      if (e.target?.closest?.('#range-pills')) return;
+      const maxScroll = el.scrollHeight - el.clientHeight;
+      if (maxScroll <= 0) return;
+      e.preventDefault();
+      if (!st.raf) st.target = el.scrollTop;
+      const deltaPx = e.deltaMode === 1 ? e.deltaY * 16 : (e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY);
+      st.target = Math.max(0, Math.min(maxScroll, st.target + deltaPx * 0.5));
+      if (!st.raf) st.raf = requestAnimationFrame(step);
+    }, { passive: false });
+  }
+  attachSmoothWheel($('content-scroll'));
+  attachSmoothWheel($('sidebar'));
+  attachSmoothWheel($('session-list'));
+})();
+
 applyTheme();
+renderNotifyBtn();
 renderPinBtn();
 renderMiniBtn();
 bootstrap();
