@@ -1,0 +1,34 @@
+name: Bug Report / 问题反馈
+description: Report a bug in Powertools LAN desktop widget or LAN dashboard / 反馈桌面悬浮窗或局域网看板的异常
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请确认已安装并启用最新版 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 与 Node.js (`>= 20`)。
+  - type: input
+    id: versions
+    attributes:
+      label: Versions / 版本信息
+      description: Powertools LAN version, Agy Powertools version, OS & DPI scaling
+      placeholder: "e.g. Powertools-LAN v1.0.1 / Agy Powertools v2.19.14 / Windows 11 (150% DPI)"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce & Expected Behavior / 复现步骤与预期表现
+      placeholder: |
+        1. ...
+        2. ...
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or Logs (Optional) / 截图或报错日志（可选）
+      description: Drag and drop screenshots directly here / 可直接拖入截图
+    validations:
+      required: false
