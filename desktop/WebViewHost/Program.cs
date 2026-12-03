@@ -94,8 +94,39 @@ namespace PowertoolsLan
         [DllImport("dwmapi.dll")]
         private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_ROUND = 2;
+
+        public static void ApplyRoundedCorners(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            try
+            {
+                int pref = DWMWCP_ROUND;
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+            }
+            catch { }
+        }
+
         [DllImport("user32.dll")]
         public static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        public static extern short GetAsyncKeyState(int vKey);
+
+        public const int VK_LBUTTON = 0x01;
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        public const int SW_HIDE = 0;
+        public const int SW_SHOW = 5;
 
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
@@ -197,8 +228,31 @@ namespace PowertoolsLan
         private bool _allowClose;
         private bool _initialized;
         private bool _miniMode;
+        private Rectangle? _normalBoundsBeforeMini;
+        private Rectangle? _miniCollapsedBounds;
+        private bool _miniWasExpanded;
+        private bool _miniDraggedWhileExpanded;
+        private double _normalMinWidthCss = 420.0;
+
+        private enum SnapH { None, Left, Right }
+        private enum SnapV { None, Top, Bottom }
+
+        private SnapH _snapH = SnapH.None;
+        private SnapV _snapV = SnapV.None;
+
+        // Custom host drag & smooth edge snap/bounce
+        private System.Windows.Forms.Timer _dragTimer;
+        private System.Windows.Forms.Timer _bounceTimer;
+        private Point _dragStartCursor;
+        private Point _dragStartWin;
+        private bool _isDragging;
+        private Point _bounceStart;
+        private Point _bounceTarget;
+        private long _bounceStartTick;
+        private const int BounceDurationMs = 190;
 
         public event Action<bool> TopMostChanged;
+        public event Action<bool> ThemeChanged;
 
         public void SetTopMost(bool value)
         {
@@ -225,17 +279,194 @@ namespace PowertoolsLan
             catch { }
         }
 
+        private void GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out double scale)
+        {
+            scale = DeviceDpi / 96.0;
+            padL = (int)Math.Round((_miniMode ? 48.0 : 20.0) * scale);
+            padR = (int)Math.Round((_miniMode ? 48.0 : 20.0) * scale);
+            padT = (int)Math.Round((_miniMode ? 48.0 : 18.0) * scale);
+            padB = (int)Math.Round((_miniMode ? 48.0 : 22.0) * scale);
+        }
+
+        private void GetWorkingAreaLimits(int x, int y, int width, int height, out int minX, out int maxX, out int minY, out int maxY, out double scale)
+        {
+            GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out scale);
+            int centerX = x + width / 2;
+            int centerY = y + height / 2;
+            var wa = Screen.FromPoint(new Point(centerX, centerY)).WorkingArea;
+
+            // Consistent 10px logical breathing gap from all four screen working-area edges
+            int edgeGap = (int)Math.Round(10.0 * scale);
+
+            // Top: allow transparent perimeter to cross WorkingArea.Top by up to 48px logical (only keep visible card >= wa.Top + edgeGap)
+            int maxTopOverflow = Math.Min(padT, (int)Math.Round(48.0 * scale));
+            minY = wa.Top + edgeGap - maxTopOverflow;
+            // Bottom: keep visible card bottom <= wa.Bottom - edgeGap (respects Windows taskbar / Start Menu)
+            maxY = wa.Bottom - edgeGap - height + padB;
+            if (maxY < minY) maxY = minY;
+
+            // Left / Right: keep visible card inside WorkingArea horizontal bounds
+            minX = wa.Left + edgeGap - padL;
+            maxX = wa.Right - edgeGap - width + padR;
+            if (maxX < minX) maxX = minX;
+        }
+
+        private Point ComputeClampedLocation(int x, int y, int width, int height)
+        {
+            GetWorkingAreaLimits(x, y, width, height, out int minX, out int maxX, out int minY, out int maxY, out _);
+            int cx = Math.Max(minX, Math.Min(maxX, x));
+            int cy = Math.Max(minY, Math.Min(maxY, y));
+            return new Point(cx, cy);
+        }
+
+        private Point ComputeAnchoredLocation(int fallbackX, int fallbackY, int width, int height)
+        {
+            GetWorkingAreaLimits(fallbackX, fallbackY, width, height, out int minX, out int maxX, out int minY, out int maxY, out _);
+            int nx = _snapH == SnapH.Left ? minX : (_snapH == SnapH.Right ? maxX : fallbackX);
+            int ny = _snapV == SnapV.Top ? minY : (_snapV == SnapV.Bottom ? maxY : fallbackY);
+            nx = Math.Max(minX, Math.Min(maxX, nx));
+            ny = Math.Max(minY, Math.Min(maxY, ny));
+            return new Point(nx, ny);
+        }
+
+        private void StopBounceTimer()
+        {
+            if (_bounceTimer != null)
+            {
+                _bounceTimer.Stop();
+            }
+        }
+
+        private void BounceBackToWorkingArea()
+        {
+            GetWorkingAreaLimits(Left, Top, Width, Height, out int minX, out int maxX, out int minY, out int maxY, out double scale);
+            int cx = Math.Max(minX, Math.Min(maxX, Left));
+            int cy = Math.Max(minY, Math.Min(maxY, Top));
+
+            // Magnetic edge snapping within 28px logical threshold on each axis independently (supports edges & corners)
+            int snapThreshold = (int)Math.Round(28.0 * scale);
+
+            int distL = Math.Abs(cx - minX);
+            int distR = Math.Abs(maxX - cx);
+            if (distL <= snapThreshold && distL <= distR)
+            {
+                _snapH = SnapH.Left;
+                cx = minX;
+            }
+            else if (distR <= snapThreshold)
+            {
+                _snapH = SnapH.Right;
+                cx = maxX;
+            }
+            else
+            {
+                _snapH = SnapH.None;
+            }
+
+            int distT = Math.Abs(cy - minY);
+            int distB = Math.Abs(maxY - cy);
+            if (distT <= snapThreshold && distT <= distB)
+            {
+                _snapV = SnapV.Top;
+                cy = minY;
+            }
+            else if (distB <= snapThreshold)
+            {
+                _snapV = SnapV.Bottom;
+                cy = maxY;
+            }
+            else
+            {
+                _snapV = SnapV.None;
+            }
+
+            Point target = new Point(cx, cy);
+            if (target.X == Left && target.Y == Top)
+            {
+                SendScreenMargins();
+                return;
+            }
+            _bounceStart = Location;
+            _bounceTarget = target;
+            _bounceStartTick = Environment.TickCount64;
+            if (_bounceTimer == null)
+            {
+                _bounceTimer = new System.Windows.Forms.Timer { Interval = 8 };
+                _bounceTimer.Tick += (s, e) =>
+                {
+                    double elapsed = Environment.TickCount64 - _bounceStartTick;
+                    double t = Math.Min(1.0, elapsed / BounceDurationMs);
+                    // Cubic ease-out
+                    double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+                    int nx = (int)Math.Round(_bounceStart.X + (_bounceTarget.X - _bounceStart.X) * ease);
+                    int ny = (int)Math.Round(_bounceStart.Y + (_bounceTarget.Y - _bounceStart.Y) * ease);
+                    SetBounds(nx, ny, Width, Height, BoundsSpecified.Location);
+                    if (t >= 1.0)
+                    {
+                        _bounceTimer.Stop();
+                        SetBounds(_bounceTarget.X, _bounceTarget.Y, Width, Height, BoundsSpecified.Location);
+                        SendScreenMargins();
+                    }
+                };
+            }
+            _bounceTimer.Start();
+        }
+
+        private void StartCustomDrag()
+        {
+            StopBounceTimer();
+            if ((NativeDwm.GetAsyncKeyState(NativeDwm.VK_LBUTTON) & 0x8000) == 0)
+            {
+                PostWebMessage("{\"type\":\"dragEnd\"}");
+                return;
+            }
+            NativeDwm.ReleaseCapture();
+            _dragStartCursor = Cursor.Position;
+            _dragStartWin = Location;
+            _isDragging = true;
+
+            if (_dragTimer == null)
+            {
+                _dragTimer = new System.Windows.Forms.Timer { Interval = 8 };
+                _dragTimer.Tick += (s, e) =>
+                {
+                    if (!_isDragging)
+                    {
+                        _dragTimer.Stop();
+                        return;
+                    }
+                    if ((NativeDwm.GetAsyncKeyState(NativeDwm.VK_LBUTTON) & 0x8000) == 0)
+                    {
+                        _isDragging = false;
+                        _dragTimer.Stop();
+                        PostWebMessage("{\"type\":\"dragEnd\"}");
+                        BounceBackToWorkingArea();
+                        return;
+                    }
+                    Point cur = Cursor.Position;
+                    int nx = _dragStartWin.X + (cur.X - _dragStartCursor.X);
+                    int ny = _dragStartWin.Y + (cur.Y - _dragStartCursor.Y);
+                    if (nx != Left || ny != Top)
+                    {
+                        _miniCollapsedBounds = null;
+                        if (_miniMode && _miniWasExpanded)
+                        {
+                            _miniDraggedWhileExpanded = true;
+                        }
+                        SetBounds(nx, ny, Width, Height, BoundsSpecified.Location);
+                    }
+                };
+            }
+            _dragTimer.Start();
+        }
+
         private void SendScreenMargins()
         {
             try
             {
                 if (_webView?.CoreWebView2 == null) return;
-                double scale = DeviceDpi / 96.0;
+                GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out double scale);
                 var wa = Screen.FromHandle(Handle).WorkingArea;
-                int padL = (int)Math.Round((_miniMode ? 48.0 : 20.0) * scale);
-                int padR = (int)Math.Round((_miniMode ? 48.0 : 20.0) * scale);
-                int padT = (int)Math.Round((_miniMode ? 48.0 : 18.0) * scale);
-                int padB = (int)Math.Round((_miniMode ? 48.0 : 22.0) * scale);
 
                 double availTop = (Top + padT - wa.Top) / scale;
                 double availRight = (wa.Right - (Right - padR)) / scale;
@@ -251,6 +482,28 @@ namespace PowertoolsLan
             catch { }
         }
 
+        private int GetMinWidthPhys(bool forMini)
+        {
+            double scale = DeviceDpi / 96.0;
+            double cssMin = forMini ? 340.0 : Math.Max(420.0, _normalMinWidthCss);
+            return (int)Math.Ceiling(cssMin * scale);
+        }
+
+        private void UpdateMinimumWidth()
+        {
+            int minW = GetMinWidthPhys(_miniMode);
+            if (MinimumSize.Width != minW)
+            {
+                MinimumSize = new Size(minW, 110);
+            }
+            if (!_miniMode && Width < minW)
+            {
+                Point anchored = ComputeAnchoredLocation(Left, Top, minW, Height);
+                SetBounds(anchored.X, anchored.Y, minW, Height);
+                SendScreenMargins();
+            }
+        }
+
         private void ApplyMiniModeWindowGeometry(bool enable)
         {
             if (_miniMode == enable)
@@ -258,15 +511,90 @@ namespace PowertoolsLan
                 SendScreenMargins();
                 return;
             }
-            _miniMode = enable;
+            StopBounceTimer();
             double scale = DeviceDpi / 96.0;
-            // Compensate padding difference (normal: 20/18/20/22 vs mini: 48/48/48/48) so the visible card stays in place
-            int dX = (int)Math.Round((enable ? -28.0 : 28.0) * scale);
-            int dY = (int)Math.Round((enable ? -30.0 : 30.0) * scale);
-            int dW = (int)Math.Round((enable ? 56.0 : -56.0) * scale);
-            ShowInTaskbar = !enable;
+            var wa = Screen.FromHandle(Handle).WorkingArea;
+
+            int nextX, nextY, nextW, nextH;
+            if (enable)
+            {
+                // Snapshot full normal window bounds before shrinking into mini mode
+                _normalBoundsBeforeMini = new Rectangle(Left, Top, Width, Height);
+                _miniMode = true;
+                _miniCollapsedBounds = null;
+                _miniWasExpanded = false;
+                _miniDraggedWhileExpanded = false;
+
+                // Shrink horizontally to minimum compact width (360px logical)
+                MinimumSize = new Size(GetMinWidthPhys(true), 110);
+                nextW = Math.Max(MinimumSize.Width, (int)Math.Round(360.0 * scale));
+                nextH = Height;
+
+                // Align to nearest horizontal edge (if closer to right edge, keep right card border aligned)
+                int oldPadL = (int)Math.Round(20.0 * scale);
+                int oldPadR = (int)Math.Round(20.0 * scale);
+                int oldPadT = (int)Math.Round(18.0 * scale);
+                int newPadL = (int)Math.Round(48.0 * scale);
+                int newPadR = (int)Math.Round(48.0 * scale);
+                int newPadT = (int)Math.Round(48.0 * scale);
+
+                int availLeft = (Left + oldPadL) - wa.Left;
+                int availRight = wa.Right - (Right - oldPadR);
+                nextX = availRight < availLeft
+                    ? (Right - oldPadR) + newPadR - nextW
+                    : (Left + oldPadL) - newPadL;
+                nextY = (Top + oldPadT) - newPadT;
+            }
+            else
+            {
+                _miniMode = false;
+                _miniCollapsedBounds = null;
+                _miniWasExpanded = false;
+                _miniDraggedWhileExpanded = false;
+
+                // Restore full normal window width & height (never narrower than topbar minimum width)
+                int normalMinW = GetMinWidthPhys(false);
+                MinimumSize = new Size(normalMinW, 110);
+                nextW = _normalBoundsBeforeMini.HasValue
+                    ? Math.Max(normalMinW, _normalBoundsBeforeMini.Value.Width)
+                    : Math.Max(normalMinW, Width - (int)Math.Round(56.0 * scale));
+                nextH = _normalBoundsBeforeMini.HasValue
+                    ? Math.Max(MinimumSize.Height, _normalBoundsBeforeMini.Value.Height)
+                    : Height;
+
+                int oldPadL = (int)Math.Round(48.0 * scale);
+                int oldPadR = (int)Math.Round(48.0 * scale);
+                int oldPadT = (int)Math.Round(48.0 * scale);
+                int newPadL = (int)Math.Round(20.0 * scale);
+                int newPadR = (int)Math.Round(20.0 * scale);
+                int newPadT = (int)Math.Round(18.0 * scale);
+
+                int availLeft = (Left + oldPadL) - wa.Left;
+                int availRight = wa.Right - (Right - oldPadR);
+                nextX = availRight < availLeft
+                    ? (Right - oldPadR) + newPadR - nextW
+                    : (Left + oldPadL) - newPadL;
+                nextY = (Top + oldPadT) - newPadT;
+            }
+
+            Point clamped = ComputeAnchoredLocation(nextX, nextY, nextW, nextH);
+
+            // Toggle taskbar + Alt+Tab visibility via Win32 WS_EX_TOOLWINDOW without touching WinForms ShowInTaskbar
+            // (ShowInTaskbar recreates the HWND and corrupts WebView2 DWM alpha transparency causing white strips)
+            NativeDwm.ShowWindow(Handle, NativeDwm.SW_HIDE);
             NativeDwm.SetHideFromAltTab(Handle, enable);
-            SetBounds(Left + dX, Top + dY, Math.Max(MinimumSize.Width, Width + dW), Height);
+            SetBounds(clamped.X, clamped.Y, nextW, nextH);
+            NativeDwm.EnableTransparentComposition(Handle);
+            NativeDwm.ShowWindow(Handle, NativeDwm.SW_SHOW);
+            Invalidate(true);
+            Update();
+
+            if (!enable)
+            {
+                BringToFront();
+                Activate();
+                NativeDwm.SetForegroundWindow(Handle);
+            }
             SendScreenMargins();
         }
 
@@ -289,7 +617,11 @@ namespace PowertoolsLan
             };
             Controls.Add(_webView);
 
-            HandleCreated += (s, e) => NativeDwm.EnableTransparentComposition(Handle);
+            HandleCreated += (s, e) =>
+            {
+                NativeDwm.EnableTransparentComposition(Handle);
+                UpdateMinimumWidth();
+            };
             Shown += async (s, e) => await EnsureWebViewInitializedAsync();
             LocationChanged += (s, e) => SendScreenMargins();
             SizeChanged += (s, e) => SendScreenMargins();
@@ -405,11 +737,7 @@ namespace PowertoolsLan
                 string msgType = typeProp.GetString();
                 if (msgType == "drag")
                 {
-                    BeginInvoke((Action)(() =>
-                    {
-                        NativeDwm.ReleaseCapture();
-                        NativeDwm.SendMessage(Handle, NativeDwm.WM_NCLBUTTONDOWN, NativeDwm.HTCAPTION, 0);
-                    }));
+                    BeginInvoke((Action)(() => StartCustomDrag()));
                 }
                 else if (msgType == "close")
                 {
@@ -433,9 +761,26 @@ namespace PowertoolsLan
                     bool enable = miniProp.ValueKind == JsonValueKind.True;
                     BeginInvoke((Action)(() => ApplyMiniModeWindowGeometry(enable)));
                 }
+                else if (msgType == "setMinWidth" && root.TryGetProperty("width", out var mwProp))
+                {
+                    double cssMinW = mwProp.GetDouble();
+                    if (cssMinW >= 360 && cssMinW <= 800)
+                    {
+                        BeginInvoke((Action)(() =>
+                        {
+                            _normalMinWidthCss = cssMinW;
+                            UpdateMinimumWidth();
+                        }));
+                    }
+                }
                 else if (msgType == "getScreenMargins")
                 {
                     BeginInvoke((Action)(() => SendScreenMargins()));
+                }
+                else if (msgType == "theme" && root.TryGetProperty("isDark", out var darkProp))
+                {
+                    bool isDark = darkProp.ValueKind == JsonValueKind.True;
+                    BeginInvoke((Action)(() => ThemeChanged?.Invoke(isDark)));
                 }
                 else if (msgType == "resize" && root.TryGetProperty("dir", out var dirProp))
                 {
@@ -452,28 +797,155 @@ namespace PowertoolsLan
                 else if (msgType == "fitHeight" && root.TryGetProperty("height", out var hProp))
                 {
                     double cssHeight = hProp.GetDouble();
+                    bool miniExpanded = root.TryGetProperty("miniExpanded", out var meProp) && meProp.ValueKind == JsonValueKind.True;
                     BeginInvoke((Action)(() =>
                     {
-                        double scale = DeviceDpi / 96.0;
+                        GetVisibleCardPadding(out _, out _, out int padT, out int padB, out double scale);
                         int physH = (int)Math.Ceiling(cssHeight * scale);
                         var wa = Screen.FromHandle(Handle).WorkingArea;
-                        int maxCssPhys = (int)Math.Ceiling(720.0 * scale);
+                        int maxCssPhys = (int)Math.Ceiling((_miniMode ? 440.0 : 720.0) * scale);
                         int maxH = Math.Min(maxCssPhys, Math.Max(320, wa.Height - 24));
                         int targetH = Math.Max(MinimumSize.Height, Math.Min(maxH, physH));
+
+                        if (_miniMode)
+                        {
+                            double availTop = (Top + padT - wa.Top) / scale;
+                            double availBottom = (wa.Bottom - (Bottom - padB)) / scale;
+
+                            if (!_miniWasExpanded && miniExpanded)
+                            {
+                                // Snapshot exact pre-expand position and size before expanding
+                                _miniCollapsedBounds = new Rectangle(Left, Top, Width, Height);
+                                _miniWasExpanded = true;
+                                _miniDraggedWhileExpanded = false;
+                            }
+                            else if (_miniWasExpanded && !miniExpanded)
+                            {
+                                _miniWasExpanded = false;
+                            }
+
+                            int nextX = Left;
+                            int nextY = Top;
+                            int nextW = Width;
+
+                            if (_snapV == SnapV.Top || _snapV == SnapV.Bottom)
+                            {
+                                // Snapped vertically: ComputeAnchoredLocation keeps the snapped top/bottom edge locked automatically
+                                if (!miniExpanded && _miniCollapsedBounds.HasValue)
+                                {
+                                    nextW = _miniCollapsedBounds.Value.Width;
+                                }
+                            }
+                            else if (!miniExpanded && _miniCollapsedBounds.HasValue)
+                            {
+                                // Free-floating: restore pre-expand anchor cleanly
+                                var anchor = _miniCollapsedBounds.Value;
+                                nextX = anchor.X;
+                                nextW = anchor.Width;
+                                if (targetH <= anchor.Height + 4)
+                                {
+                                    nextY = anchor.Y;
+                                }
+                                else if (Top < anchor.Y)
+                                {
+                                    nextY = Math.Min(anchor.Y, anchor.Bottom - targetH);
+                                }
+                                else
+                                {
+                                    nextY = anchor.Y;
+                                }
+                            }
+                            else if (miniExpanded)
+                            {
+                                // Free-floating near bottom edge: expand upward keeping bottom anchored
+                                if ((targetH > Height || targetH < Height) && availBottom < availTop && availBottom < 80.0)
+                                {
+                                    nextY = Bottom - targetH;
+                                }
+                            }
+                            else if (_miniDraggedWhileExpanded)
+                            {
+                                if (targetH < Height && availBottom < availTop)
+                                {
+                                    nextY = Bottom - targetH;
+                                }
+                                if (Math.Abs(Height - targetH) <= 2 || targetH <= Height)
+                                {
+                                    _miniDraggedWhileExpanded = false;
+                                }
+                            }
+
+                            Point clamped = ComputeAnchoredLocation(nextX, nextY, nextW, targetH);
+                            if (clamped.X != Left || clamped.Y != Top || nextW != Width || Math.Abs(Height - targetH) > 2)
+                            {
+                                SetBounds(clamped.X, clamped.Y, nextW, targetH);
+                                SendScreenMargins();
+                            }
+                            return;
+                        }
+
                         if (Math.Abs(Height - targetH) > 2)
                         {
-                            Height = targetH;
-                            int padB = (int)Math.Round((_miniMode ? 48.0 : 22.0) * scale);
-                            if (Top + Height - padB > wa.Bottom)
-                            {
-                                Top = Math.Max(wa.Top - (int)Math.Round((_miniMode ? 48.0 : 18.0) * scale), wa.Bottom - Height + padB);
-                            }
+                            Point anchored = ComputeAnchoredLocation(Left, Top, Width, targetH);
+                            SetBounds(anchored.X, anchored.Y, Width, targetH);
                             SendScreenMargins();
                         }
                     }));
                 }
             }
             catch { }
+        }
+    }
+
+    internal sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public bool IsDark { get; set; }
+
+        private Color BgColor => IsDark ? Color.FromArgb(26, 28, 32) : Color.FromArgb(255, 255, 255);
+        private Color BorderColor => IsDark ? Color.FromArgb(48, 51, 58) : Color.FromArgb(228, 228, 231);
+        private Color HoverColor => IsDark ? Color.FromArgb(42, 45, 52) : Color.FromArgb(241, 243, 245);
+        private Color TextColor => IsDark ? Color.FromArgb(244, 244, 245) : Color.FromArgb(24, 24, 27);
+
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+        {
+            using var br = new SolidBrush(BgColor);
+            e.Graphics.FillRectangle(br, e.AffectedBounds);
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            using var pen = new Pen(BorderColor, 1f);
+            var r = e.AffectedBounds;
+            e.Graphics.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected) return;
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new Rectangle(4, 2, e.Item.Width - 8, e.Item.Height - 4);
+            using var path = new GraphicsPath();
+            int d = 14;
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            using var br = new SolidBrush(HoverColor);
+            g.FillPath(br, path);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            var rect = new Rectangle(0, 0, e.Item.Width, e.Item.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.Item.Text,
+                e.Item.Font,
+                rect,
+                TextColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
 
@@ -519,21 +991,50 @@ namespace PowertoolsLan
                 Visible = true
             };
 
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("打开看板窗口", null, (s, e) => _mainForm?.ShowAndFocus());
-            var topMostItem = new ToolStripMenuItem("窗口置顶") { CheckOnClick = true };
-            topMostItem.Click += (s, e) => _mainForm?.SetTopMost(topMostItem.Checked);
-            menu.Items.Add(topMostItem);
-            menu.Items.Add("刷新界面", null, (s, e) => _mainForm?.ReloadPage());
-            menu.Items.Add("复制局域网扫码链接", null, (s, e) => CopyQrUrl());
-            menu.Items.Add("放行防火墙端口", null, (s, e) => AllowFirewallPort(_port));
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("退出（停止局域网服务）", null, (s, e) => ExitApp());
-            _tray.ContextMenuStrip = menu;
-
-            _tray.MouseClick += (s, e) =>
+            var menuRenderer = new ModernTrayMenuRenderer();
+            var menu = new ContextMenuStrip
             {
-                if (e.Button == MouseButtons.Left) _mainForm?.ShowAndFocus();
+                ShowImageMargin = false,
+                ShowCheckMargin = false,
+                AutoSize = true,
+                Padding = new Padding(4),
+                Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular),
+                Renderer = menuRenderer
+            };
+            menu.HandleCreated += (s, e) => NativeDwm.ApplyRoundedCorners(menu.Handle);
+            menu.Opening += (s, e) => NativeDwm.ApplyRoundedCorners(menu.Handle);
+
+            var exitItem = new ToolStripMenuItem("退出")
+            {
+                AutoSize = false,
+                Size = new Size(84, 30),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            exitItem.Click += (s, e) => ExitApp();
+            menu.Items.Add(exitItem);
+
+            _tray.MouseUp += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    _mainForm?.ShowAndFocus();
+                }
+                else if (e.Button == MouseButtons.Right)
+                {
+                    Point cur = Cursor.Position;
+                    var scr = Screen.FromPoint(cur);
+                    var wa = scr.WorkingArea;
+                    Size sz = menu.GetPreferredSize(Size.Empty);
+                    int x = cur.X - sz.Width / 2;
+                    x = Math.Max(scr.Bounds.Left + 8, Math.Min(scr.Bounds.Right - sz.Width - 8, x));
+                    bool nearTop = cur.Y < scr.Bounds.Top + (scr.Bounds.Height / 3);
+                    int y = nearTop
+                        ? Math.Max(cur.Y + 12, wa.Top + 6)
+                        : Math.Min(cur.Y - sz.Height - 12, wa.Bottom - sz.Height - 6);
+                    NativeDwm.SetForegroundWindow(menu.Handle);
+                    menu.Show(new Point(x, y));
+                    NativeDwm.ApplyRoundedCorners(menu.Handle);
+                }
             };
             _tray.BalloonTipClicked += (s, e) => _mainForm?.ShowAndFocus();
 
@@ -559,7 +1060,11 @@ namespace PowertoolsLan
             {
                 _tray.Text = "Antigravity · Powertools LAN (:" + _port + ")";
                 _mainForm = new MainForm("http://127.0.0.1:" + _port, appIcon);
-                _mainForm.TopMostChanged += val => { topMostItem.Checked = val; };
+                _mainForm.ThemeChanged += isDark =>
+                {
+                    menuRenderer.IsDark = isDark;
+                    menu.Invalidate();
+                };
                 _mainForm.Show();
                 StartAlertPolling();
             }

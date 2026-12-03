@@ -39,6 +39,7 @@ if ($Sign) {
       -NotAfter (Get-Date).AddYears(3)
   }
   $usedCert = $cert
+  Start-Sleep -Milliseconds 500
   Write-Host "Signing $outExe with SHA-256 Authenticode..."
   $sig = Set-AuthenticodeSignature -FilePath $outExe -Certificate $cert -HashAlgorithm SHA256 -TimestampServer "http://timestamp.digicert.com"
   if ($sig.Status -eq "UnknownError") {

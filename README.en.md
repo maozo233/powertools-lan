@@ -23,12 +23,15 @@
 
 When running multiple long-horizon tasks in Antigravity with Agy Powertools, switching windows or stepping away from the desk makes it hard to keep track of live progress and quota without cluttering the screen.
 
-**Agy Powertools LAN** is built around a **strictly read-only, zero-intrusion** boundary. It reuses locally installed Agy Powertools parsers and Antigravity metadata to deliver two synchronized experiences:
+**Agy Powertools LAN** is built around a **strictly read-only, zero-intrusion** boundary. It relies on locally installed [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) parsers, styles, and Antigravity metadata to deliver two synchronized experiences:
 
-- **Windows Floating Desktop Widget**: a frameless, per-pixel transparent card that collapses into an always-on-top Mini Mode tucked into any screen corner;
-- **LAN Multi-Device Dashboard**: scan a QR code from a phone or iPad to monitor live task progress, quota resets, and usage overview with silent lock-screen push notifications.
+> [!IMPORTANT]
+> **Required Prerequisite**: This project is **built directly on top of [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** and does not collect telemetry independently. You **must install and enable [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** (along with Antigravity and Node.js `>= 20`) on your machine first.
 
-**Status:** `Released (v1.0.0)` · Verified on Windows 11 desktop and LAN mobile/tablet browsers.
+- **Windows Floating Desktop Widget**: a frameless, per-pixel transparent card with magnetic 4-edge/corner snapping, edge-anchored expansion, top-left-to-bottom-right View Transition sweeps, and a 5s frosted-glass Mini Mode;
+- **LAN Multi-Device Dashboard**: scan a QR code from a phone or iPad to monitor live task progress, quota resets, and usage overview (automatically switching between English and Chinese with Powertools) with silent lock-screen push notifications.
+
+**Status:** `Released (v1.0.1)` · Verified on Windows 11 desktop and LAN mobile/tablet browsers.
 
 ## My Role
 
@@ -40,16 +43,16 @@ Conceived, designed, and iterated independently with **AI-assisted implementatio
 
 ## Features & Workflow
 
-### 1. Frameless Transparent Widget & Unified Motion
-- Per-pixel transparency via `DwmExtendFrameIntoClientArea` and transparent WebView2 composition; drag anywhere on non-interactive surfaces;
-- Resize hit zones map directly to visible card borders (`+7px / -5px`), with dynamic Alpha `mask-image` edge fade whenever content is clipped by a shorter window;
-- Unified motion tokens (`180ms / 300ms / 380ms`) and a consistent **Tab Panel Vanish** animation (fade + `blur(8px)` + `scale(1.035)`) across sidebar transitions, tab switches, and tray hide;
-- Pre-computes expanded accordion height to expand the transparent window canvas immediately before CSS animations run, avoiding resize jitter.
+### 1. Frameless Transparent Widget, Magnetic Snapping & Unified Motion
+- Per-pixel transparency via `DwmExtendFrameIntoClientArea`, transparent WebView2 composition, and 120Hz host `SetBounds` dragging (`5px` drag-slop threshold) allowing the transparent top perimeter to hug the status bar cleanly without bouncing down;
+- **Magnetic 4-Edge / Corner Snapping & Edge-Anchored Alignment**: dragging within `28px` of any screen working-area edge (including bottom taskbar / Start Menu, with a `10px` breathing gap) smoothly snaps into place (`190ms`); expanding or collapsing content stays anchored to the snapped edge (e.g., snapping to bottom pushes content upward on expand and retracts back down on collapse);
+- Normal window minimum width dynamically locks to the live top-bar content so none of the four right-side controls (`Alert Bell | Mini | Pin | ×`) ever clip;
+- Unified motion tokens (`180ms / 300ms / 380ms`), **Tab Panel Vanish** transitions, **top-left → bottom-right View Transition sweeps** for theme/CSS/language/font changes, and paired open/close tactile audio cues with an independent alert-chime toggle.
 
 ### 2. Mini Mode
-- One-click toggle from the top bar: auto-enables always-on-top, hides the top bar, excludes the mini window from `Alt+Tab` (`WS_EX_TOOLWINDOW`), and collapses all panels to half-padding compact pills;
-- Any section can still be clicked to expand (capped at `440px` logical height with internal scrolling); automatically collapses back to minimal size `2s` after pointer leave or window blur;
-- Host compensates window coordinates and width so the card stays anchored in place on screen, and dynamically pops out the "Exit Mini Mode" button on the first unobstructed edge (`top → right → bottom → left`).
+- One-click toggle from the top bar: snapshots full window bounds & expanded states, shrinks to a compact minimal footprint, hides the top bar, enables always-on-top, and hides from taskbar & `Alt+Tab` via `WS_EX_TOOLWINDOW` without recreating the Win32 HWND;
+- Any section can still be clicked to expand (capped at `440px` logical height); after pointer leave or blur, expanded tabs smoothly animate closed after **2s** (returning to their exact pre-expand position), and the widget fades into a **frosted-glass dim state** (~74% effective opacity, desaturated & low-contrast) after **5s** (`380ms` transition);
+- Dynamically pops out the "Exit Mini Mode" button on the first unobstructed edge (`top → right → bottom → left`).
 
 ### 3. 1:1 Live Sync with Powertools & Antigravity
 - **3D Particle Orb & Native Phase States**: 1:1 port of the 128-particle 3D orb and exact phase states (`Waiting for approval`, `Retrying`, `Possible stream stall`, `Error`, `Stopped`, `Completed`, etc.);
@@ -76,9 +79,9 @@ Conceived, designed, and iterated independently with **AI-assisted implementatio
 ### Quick Start
 
 **Option 1: Portable Release (Windows 10/11)**
-1. Download and extract `Powertools-LAN-win-x64.zip` from **Releases**;
-2. Ensure Node.js (`>= 20`) and Agy Powertools are installed;
-3. Launch `Powertools-LAN.exe` (closing hides to the system tray; right-click the tray icon to exit, toggle always-on-top, or open the firewall port).
+1. **Required Prerequisite**: install and enable [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) and Node.js (`>= 20`) first;
+2. Download and extract `Powertools-LAN-win-x64.zip` from **Releases**;
+3. Launch `Powertools-LAN.exe` (closing hides to the system tray; right-clicking the tray icon opens a centered rounded Exit menu matching the app theme).
 
 **Option 2: CLI (Cross-Platform LAN Server)**
 ```powershell
