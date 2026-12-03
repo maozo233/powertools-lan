@@ -1,111 +1,88 @@
-<div align="center">
-  <img src="docs/assets/icon.png" alt="Agy Powertools LAN Icon" width="132" height="132" />
-  <h1>Agy Powertools LAN</h1>
-  <p>
-    Standalone, strictly read-only desktop floating widget &amp; LAN dashboard for <strong>Agy Powertools</strong><br/>
-    Native transparent WebView2 widget for Windows 10/11 · QR-code LAN access &amp; silent completion push
-  </p>
-  <p>
-    <a href="README.md">中文</a> · <strong>English</strong><br/>
-    <a href="#overview--status">Overview</a> ·
-    <a href="#my-role">My Role</a> ·
-    <a href="#features--workflow">Features</a> ·
-    <a href="#design-decisions">Design Decisions</a> ·
-    <a href="#implementation--quick-start">Implementation</a> ·
-    <a href="#status--roadmap">Status</a> ·
-    <a href="#license--source-availability">License</a>
-  </p>
-</div>
+<p align="center"><img src="docs/assets/icon.png" width="132" height="132" alt="Agy Powertools LAN" /></p>
+<h1 align="center">Agy Powertools LAN</h1>
+<p align="center">A standalone, strictly read-only floating desktop widget and LAN monitor for <strong>Agy Powertools</strong>.<br />Native transparent WebView2 widget for Windows 10/11 · QR-code LAN access &amp; task completion push.</p>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> &nbsp;·&nbsp; <a href="#interactions">Interactions</a> &nbsp;·&nbsp; <a href="#quick-start--limitations">Quick Start</a></p>
 
----
+<p align="center"><a href="docs/assets/hero-en.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-en.png" width="75%" alt="Agy Powertools LAN transparent floating desktop widget and LAN monitor overview" /></picture></a></p>
 
-## Overview & Status
+## Why Agy Powertools LAN?
 
-When running multiple long-horizon tasks in Antigravity with Agy Powertools, switching windows or stepping away from the desk makes it hard to keep track of live progress and quota without cluttering the screen.
-
-**Agy Powertools LAN** is built around a **strictly read-only, zero-intrusion** boundary. It relies on locally installed [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) parsers, styles, and Antigravity metadata to deliver two synchronized experiences:
+Running multiple long-horizon tasks in Antigravity means constantly switching windows to check progress—or losing visibility entirely when stepping away from the desk. Agy Powertools LAN stays **strictly read-only and non-intrusive**, pulling live progress, quota, and project state into a lightweight transparent widget on your desktop and a QR-paired dashboard on your phone or iPad.
 
 > [!IMPORTANT]
 > **Required Prerequisite**: This project is **built directly on top of [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** and does not collect telemetry independently. You **must install and enable [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** (along with Antigravity and Node.js `>= 20`) on your machine first.
 
-- **Windows Floating Desktop Widget**: a frameless, per-pixel transparent card with magnetic 4-edge/corner snapping, edge-anchored expansion, top-left-to-bottom-right View Transition sweeps, and a 5s frosted-glass Mini Mode;
-- **LAN Multi-Device Dashboard**: scan a QR code from a phone or iPad to monitor live task progress, quota resets, and usage overview (automatically switching between English and Chinese with Powertools) with silent lock-screen push notifications.
+**Windows 10/11 & LAN · v1.0.1 · Read-Only**　Select any preview to view it at full resolution.
 
-**Status:** `Released (v1.0.1)` · Verified on Windows 11 desktop and LAN mobile/tablet browsers.
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-progress.png"><img src="docs/assets/preview-progress.png" width="75%" alt="Floating Desktop Widget" /></a></div><strong>Floating Desktop Widget</strong><br />128-particle 3D status orb, live step progress, and push-down Toasts.</td>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-mini.png"><img src="docs/assets/preview-mini.png" width="75%" alt="Mini Mode & Frosted Idle" /></a></div><strong>Mini Mode &amp; Frosted Idle</strong><br />One-click compact always-on-top mode with 5s frosted-glass dimming.</td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-dropdown.png"><img src="docs/assets/preview-dropdown.png" width="75%" alt="Project Tree & Live Halo" /></a></div><strong>Project Tree &amp; Live Halo</strong><br />1:1 sync of pinned chats, custom project names, and native running halos.</td>
+    <td width="50%" align="center" valign="top"><div><a href="docs/assets/preview-overview.png"><img src="docs/assets/preview-overview.png" width="75%" alt="Overview & LAN Push" /></a></div><strong>Overview &amp; LAN Push</strong><br />Bilingual QR pairing for phones/iPads with Bark, ntfy, and Webhook alerts.</td>
+  </tr>
+</table>
 
-## My Role
+## Interactions
 
-Conceived, designed, and iterated independently with **AI-assisted implementation (Vibe Coding)**:
+The three loops below illustrate key `v1.0.1` behaviors—magnetic edge snapping, frosted Mini Mode, and View Transition sweeps (static fallbacks are served automatically when `prefers-reduced-motion: reduce` is enabled).
 
-- **Product & Interaction Design**: defined the read-only architecture, two-tab information hierarchy (`Progress` / `Overview`), Mini Mode behavior, split Toast strategy, and unified motion system;
-- **Visual System & Iconography**: authored editable native desktop layouts in Figma, aligned typography and tokens 1:1 with Powertools and Antigravity themes, and designed the borderless geometric app icon;
-- **AI-Assisted Engineering & Verification**: built the zero-dependency Node.js ESM backend, vanilla frontend, and `.NET 10 + WebView2` desktop host with AI assistance, and verified transparency, edge resizing, DPI scaling, theme sync, and live updates on Windows.
+### Magnetic Edge Snapping · Anchor to Any Edge & Expand Cleanly
 
-## Features & Workflow
+Drag from any non-interactive area; releasing near a screen edge or corner smoothly snaps the widget into place with a `10px` breathing gap (hugging top status bars without bouncing down while respecting bottom taskbars and the Start Menu). Once snapped, expanding tabs, Toasts, or switching to Mini Mode stays locked to that edge—snapping to the bottom pushes content upward and retracts cleanly back into place.
 
-### 1. Frameless Transparent Widget, Magnetic Snapping & Unified Motion
-- Per-pixel transparency via `DwmExtendFrameIntoClientArea`, transparent WebView2 composition, and 120Hz host `SetBounds` dragging (`5px` drag-slop threshold) allowing the transparent top perimeter to hug the status bar cleanly without bouncing down;
-- **Magnetic 4-Edge / Corner Snapping & Edge-Anchored Alignment**: dragging within `28px` of any screen working-area edge (including bottom taskbar / Start Menu, with a `10px` breathing gap) smoothly snaps into place (`190ms`); expanding or collapsing content stays anchored to the snapped edge (e.g., snapping to bottom pushes content upward on expand and retracts back down on collapse);
-- Normal window minimum width dynamically locks to the live top-bar content so none of the four right-side controls (`Alert Bell | Mini | Pin | ×`) ever clip;
-- Unified motion tokens (`180ms / 300ms / 380ms`), **Tab Panel Vanish** transitions, **top-left → bottom-right View Transition sweeps** for theme/CSS/language/font changes, and paired open/close tactile audio cues with an independent alert-chime toggle.
+<p align="center"><a href="docs/assets/demo-snap.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-snap-static.png" /><img src="docs/assets/demo-snap.gif" width="460" alt="Widget drags near bottom-right, snaps 10px above the taskbar, expands upward while keeping the bottom edge locked, and retracts cleanly" /></picture></a></p>
 
-### 2. Mini Mode
-- One-click toggle from the top bar: snapshots full window bounds & expanded states, shrinks to a compact minimal footprint, hides the top bar, enables always-on-top, and hides from taskbar & `Alt+Tab` via `WS_EX_TOOLWINDOW` without recreating the Win32 HWND;
-- Any section can still be clicked to expand (capped at `440px` logical height); after pointer leave or blur, expanded tabs smoothly animate closed after **2s** (returning to their exact pre-expand position), and the widget fades into a **frosted-glass dim state** (~74% effective opacity, desaturated & low-contrast) after **5s** (`380ms` transition);
-- Dynamically pops out the "Exit Mini Mode" button on the first unobstructed edge (`top → right → bottom → left`).
+### Mini Mode · 2s Auto-Collapse & 5s Frosted-Glass Dimming
 
-### 3. 1:1 Live Sync with Powertools & Antigravity
-- **3D Particle Orb & Native Phase States**: 1:1 port of the 128-particle 3D orb and exact phase states (`Waiting for approval`, `Retrying`, `Possible stream stall`, `Error`, `Stopped`, `Completed`, etc.);
-- **Live Running Halo & Project Tree**: extracts native sidebar beam CSS directly from `agy-powertools` via `/api/powertools-live.css`, syncs custom project names, deduplicated pinned conversations, and Antigravity light/dark theme in real time;
-- **Active Tasks Card**: surfaces all running tasks with 1-second live elapsed ticking, click-to-switch inspection, and sub-second dismissal on completion.
+Switching to Mini Mode snapshots the full window size and expanded states, shrinks to a compact always-on-top footprint hidden from the taskbar and `Alt+Tab`, and pops out an edge-avoiding exit button on hover (`top → right → bottom → left`). After pointer leave or blur, expanded tabs smoothly animate closed after **2s**, and after **5s** the card softens into a ~74% frosted-glass state that masks background text without stealing focus.
 
-### 4. LAN QR Pairing & Push Notifications
-- Localhost-only QR pairing card at the bottom of `Overview` (zero-dependency ISO/IEC 18004 QR generator + 6-digit pair code / cookie auth);
-- Supports Bark, ntfy, Feishu, DingTalk, WeCom, and generic Webhooks while running silently in the Windows system tray.
+<p align="center"><a href="docs/assets/demo-mini.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-mini-static.png" /><img src="docs/assets/demo-mini.gif" width="430" alt="Mini Mode smoothly transitions after 5s of inactivity into a ~74% frosted-glass state over background code, waking immediately on hover" /></picture></a></p>
+
+### Unified Sweep Transitions · Smooth Theme & Language Updates
+
+Light/dark mode follows Antigravity automatically, while language, fonts, custom CSS, and halo palettes hot-sync from Powertools. All global visual updates sweep smoothly from the top-left corner to the bottom-right (`520ms` View Transition) instead of snapping abruptly.
+
+<p align="center"><a href="docs/assets/demo-sweep.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-sweep-static.png" /><img src="docs/assets/demo-sweep.gif" width="380" alt="Light and dark themes sweep smoothly across the widget from the top-left corner to the bottom-right" /></picture></a></p>
 
 ## Design Decisions
 
-1. **Pre-expanding Transparent Canvas Instead of Frame-by-Frame Resizing**: resizing a WebView2 host on every animation frame causes visible layout stutter. Expanding the invisible transparent canvas once at `t = 0` and shrinking only after collapse animations finish yields smooth 60fps transitions with unclipped shadows.
-2. **48px Transparent Perimeter & Smart Edge Avoidance in Mini Mode**: keeping a 48px transparent perimeter around the mini card (with host coordinate compensation) allows the floating exit button to slide out cleanly on whichever side has screen clearance without getting clipped.
-3. **Split Toast Channels**: only task completion/error alerts use the full-width push-down Toast below the top bar; quick action confirmations (pin, save) appear as single-instance anchored floating pills right beneath the trigger button.
+- **Pre-expanding transparent canvas instead of per-frame resizing.** Expanding the invisible outer canvas once at `t = 0` and shrinking only after collapse animations finish keeps transitions at 60fps with unclipped shadows.
+- **Separate channels for task alerts and quick UI feedback.** Only task completion/error alerts push down below the top bar; pin, mute, and save confirmations appear as single-instance anchored pills right under the trigger button. Tactile open/close UI sounds stay decoupled from the top-bar alert-chime bell toggle.
+- **Dynamic top-bar minimum width lock.** Normal window width dynamically measures the live top bar across languages and fonts so resizing never clips the four right-side controls (`Bell | Mini | Pin | ×`), then relaxes to a compact width in Mini Mode.
 
-## Implementation & Quick Start
+## Design & Implementation
 
-### Stack
-- **Backend**: Node.js (`>= 20`, ESM, **zero third-party npm dependencies**) using `node:http`, `node:fs`, read-only `node:sqlite`, and SSE;
-- **Frontend**: Vanilla HTML / CSS / ESM JS with no build step;
-- **Desktop Host**: `.NET 10 + Microsoft.Web.WebView2` single-file WinForms executable.
+The designer defined the product scope, information architecture, floating-widget interactions, and editable Figma layouts, verifying every state on Windows 11 and mobile LAN browsers. The backend, vanilla frontend, and native desktop host were built through AI-assisted implementation (Vibe Coding).
 
-### Quick Start
+The server runs on zero-dependency Node.js ESM (`node:http`, read-only `node:sqlite`, SSE), the UI uses vanilla HTML/CSS/JS with no build step, and the desktop host is a single-file `.NET 10 + Microsoft.Web.WebView2` executable. [HTTP & SSE server](src/server.mjs) · [Read-only bridge](src/powertools-bridge.mjs) · [WebView2 host](desktop/WebViewHost/Program.cs)
 
-**Option 1: Portable Release (Windows 10/11)**
-1. **Required Prerequisite**: install and enable [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) and Node.js (`>= 20`) first;
+## Quick Start & Limitations
+
+**Option 1: Portable Release (Windows 10/11 Recommended)**
+1. Install and enable [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) and Node.js (`>= 20`) first;
 2. Download and extract `Powertools-LAN-win-x64.zip` from **Releases**;
-3. Launch `Powertools-LAN.exe` (closing hides to the system tray; right-clicking the tray icon opens a centered rounded Exit menu matching the app theme).
+3. Launch `Powertools-LAN.exe` (closing hides to the system tray; right-clicking the tray icon opens a centered rounded Exit menu).
 
-**Option 2: CLI (Cross-Platform LAN Server)**
+**Option 2: CLI (Windows / macOS / Linux LAN Server)**
+
 ```powershell
 node bin/powertools-lan.mjs --port 18900
-# Optional interactive path setup:
+# Optional setup wizard for custom Powertools paths:
 node bin/powertools-lan.mjs --setup
 ```
 
 **Build, Sign & Package from Source**
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File desktop/build-exe.ps1 -Sign -Package
 ```
 
-### Known Limitations
-- The native floating desktop host targets Windows 10/11 (WebView2 Runtime + .NET 10 Desktop Runtime); macOS and Linux users can run the Node.js LAN web server directly;
-- Release binaries are signed with a local self-signed SHA-256 certificate (`CN=maozo233`). Importing the included `Powertools-LAN-CodeSigning.cer` marks it trusted on personal machines; public distribution without SmartScreen prompts requires a commercial CA certificate.
+- The native floating widget targets Windows 10/11 (WebView2 Runtime + .NET 10 Desktop Runtime); macOS and Linux users can run the Node.js LAN server directly.
+- Release binaries are signed with a local self-signed SHA-256 certificate (`CN=maozo233`); import the included `Powertools-LAN-CodeSigning.cer` to mark it trusted on personal machines.
 
-## Status & Roadmap
+## License & Boundaries
 
-- **Delivered & Verified**: transparent desktop widget, Mini Mode, real-time Antigravity theme/project/pinned sync, 1:1 Powertools halo & 3D orb, LAN QR pairing, silent push notifications, and signed Windows portable builds;
-- **Potential Next Steps**: further dark-mode visual polish, iPad layout refinements in Figma, and optional launch-at-login toggle.
-
-## License & Source Availability
-
-- Currently maintained as a private repository; original code and AI-assisted implementation authored for this project are licensed under the **MIT License**;
-- Independent read-only companion tool with no official affiliation with Antigravity or Agy Powertools; never modifies third-party plugin files or data directories;
-- Local configuration (port, pair code, push URL) is stored exclusively in `powertools-lan.config.json` and excluded from version control.
+Original code and AI-assisted contributions authored for this repository are licensed under the **MIT License**. This is an independent read-only companion with no official affiliation with Antigravity or Agy Powertools; it never writes to third-party plugin directories and stores local settings solely in `powertools-lan.config.json`.
