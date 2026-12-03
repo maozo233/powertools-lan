@@ -19,6 +19,6 @@
   <!-- Middle chevron band -->
   <path d="M 74 120 L 116 95 Q 128 88 140 95 L 182 120" stroke="url(#band)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Taller, sharper white triangle A with crisp small rounded corners -->
-  <path d="M 86 202 Q 78 202 82 195 L 123 132 Q 128 124 133 132 L 174 195 Q 178 202 170 202 Z" stroke="#F4F6FA" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Open white triangle A with clean bottom-right notch -->
+  <path d="M 134 202 L 88 202 Q 79 202 83 194 L 124 132 Q 128 126 132 132 L 173 194 Q 177 202 168 202 L 164 202" stroke="#F4F6FA" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>
