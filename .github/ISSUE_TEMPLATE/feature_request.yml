@@ -1,0 +1,29 @@
+name: Feature Request / 功能建议
+description: Suggest an enhancement that fits the read-only lightweight design / 提出符合严格只读与轻量定位的改进建议
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目坚持**严格只读**（不修改 Agy Powertools 文件或数据目录）与**零第三方 npm 依赖**。建议请贴合桌面悬浮窗或局域网看板定位。
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case / 使用场景与痛点
+      placeholder: Describe what you are trying to do and what feels inconvenient...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / 期望的交互或方案
+      placeholder: Describe the behavior or UI change you have in mind...
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project Scope Check / 边界确认
+      options:
+        - label: This suggestion stays strictly read-only and does not write to Agy Powertools files / 该建议严格只读，不写入 Agy Powertools 目录
+          required: true
