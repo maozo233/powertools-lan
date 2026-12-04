@@ -7,9 +7,9 @@
     <RootNamespace>PowertoolsLan</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.2</Version>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <FileVersion>1.0.2.0</FileVersion>
+    <Version>1.0.3</Version>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
     <Product>Agy Powertools LAN</Product>
     <AssemblyTitle>Agy Powertools LAN</AssemblyTitle>
     <Company>maozo233</Company>
