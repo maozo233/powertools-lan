@@ -286,7 +286,7 @@ namespace PowertoolsLan
             return Icon.FromHandle(bmp.GetHicon());
         }
 
-        public static Icon CreateTrayIcon()
+        public static Icon CreateTrayIcon(bool isLightTaskbar = false)
         {
             using var bmp = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(bmp))
@@ -295,14 +295,16 @@ namespace PowertoolsLan
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
 
-                // Bold monochrome white line-art: large full-bleed LAN signal arcs + notched Antigravity delta triangle
-                using (var outerArc = new Pen(Color.White, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                // Bold monochrome line-art: dark charcoal for light taskbar, crisp white for dark taskbar
+                Color stroke = isLightTaskbar ? Color.FromArgb(255, 24, 24, 27) : Color.White;
+
+                using (var outerArc = new Pen(stroke, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     g.DrawArc(outerArc, 1.5f, 2.0f, 29.0f, 26.0f, 222f, 96f);
 
-                using (var innerArc = new Pen(Color.White, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                using (var innerArc = new Pen(stroke, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     g.DrawArc(innerArc, 7.5f, 8.2f, 17.0f, 15.5f, 222f, 96f);
 
-                using (var tri = new Pen(Color.White, 4.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                using (var tri = new Pen(stroke, 4.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
                     // Bold notched Antigravity triangle silhouette
                     g.DrawLine(tri, 16.0f, 14.5f, 5.2f, 29.2f);
@@ -1547,13 +1549,17 @@ namespace PowertoolsLan
                 {
                     "$ErrorActionPreference = 'SilentlyContinue'",
                     $"$oldPid = {curPid}",
-                    "$deadline = (Get-Date).AddSeconds(15)",
+                    "$deadline = (Get-Date).AddSeconds(6)",
                     "while ((Get-Date) -lt $deadline) {",
                     "  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { break }",
                     "  Start-Sleep -Milliseconds 150",
                     "}",
+                    "if (Get-Process -Id $oldPid -ErrorAction SilentlyContinue) {",
+                    "  Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue",
+                    "  Start-Sleep -Milliseconds 400",
+                    "}",
                     "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*powertools-lan.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
-                    "Start-Sleep -Milliseconds 300",
+                    "Start-Sleep -Milliseconds 400",
                     $"$src = '{escapedSrc}'",
                     $"$dst = '{escapedDst}'",
                     "Get-ChildItem -Path $src -Recurse -File | ForEach-Object {",
@@ -1562,24 +1568,30 @@ namespace PowertoolsLan
                     "  $target = Join-Path $dst $rel",
                     "  $tdir = Split-Path -Parent $target",
                     "  if ($tdir -and -not (Test-Path $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }",
-                    "  for ($i = 0; $i -lt 10; $i++) {",
+                    "  for ($i = 0; $i -lt 15; $i++) {",
                     "    try { Copy-Item -Path $_.FullName -Destination $target -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 200 }",
                     "  }",
                     "}",
                     "$exe = Join-Path $dst 'Powertools-LAN.exe'",
-                    "if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $dst }",
-                    "Start-Sleep -Milliseconds 800",
+                    "if (Test-Path $exe) {",
+                    "  Unblock-File -Path $exe -ErrorAction SilentlyContinue",
+                    "  Start-Process -FilePath 'explorer.exe' -ArgumentList \"`\"$exe`\"\"",
+                    "  Start-Sleep -Milliseconds 1500",
+                    "  if (-not (Get-Process -Name 'Powertools-LAN' -ErrorAction SilentlyContinue)) {",
+                    "    Start-Process -FilePath $exe -WorkingDirectory $dst",
+                    "  }",
+                    "}",
+                    "Start-Sleep -Milliseconds 600",
                     $"Remove-Item -Path '{escapedWork}' -Recurse -Force -ErrorAction SilentlyContinue"
                 });
-                File.WriteAllText(scriptPath, psScript, System.Text.Encoding.UTF8);
+                File.WriteAllText(scriptPath, psScript, new System.Text.UTF8Encoding(true));
 
                 PostUpdateStatus("restarting", 100);
                 var psi = new ProcessStartInfo
                 {
                     FileName = "powershell.exe",
                     Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath + "\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
+                    UseShellExecute = true,
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
                 Process.Start(psi);
@@ -1659,10 +1671,35 @@ namespace PowertoolsLan
         private bool _authEnabled = true;
         private int _lastAlertSeq = 0;
         private NotifyIcon _tray;
+        private Icon _trayIconLight;
+        private Icon _trayIconDark;
+        private UserPreferenceChangedEventHandler _prefChangedHandler;
         private MainForm _mainForm;
         private System.Windows.Forms.Timer _alertTimer;
         private EventWaitHandle _showEvent;
         private RegisteredWaitHandle _showWaitHandle;
+
+        private static bool IsSystemTaskbarLight()
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                object val = key?.GetValue("SystemUsesLightTheme") ?? key?.GetValue("AppsUseLightTheme");
+                if (val is int i) return i != 0;
+            }
+            catch { }
+            return false;
+        }
+
+        private void UpdateTrayIconForTheme()
+        {
+            if (_tray == null) return;
+            Icon target = IsSystemTaskbarLight() ? _trayIconLight : _trayIconDark;
+            if (target != null && !ReferenceEquals(_tray.Icon, target))
+            {
+                _tray.Icon = target;
+            }
+        }
 
         public TrayAppContext()
         {
@@ -1681,13 +1718,29 @@ namespace PowertoolsLan
             LoadSavedConfig();
 
             Icon appIcon = AppIcons.CreateAppIcon();
-            Icon trayIcon = AppIcons.CreateTrayIcon();
+            _trayIconLight = AppIcons.CreateTrayIcon(true);
+            _trayIconDark = AppIcons.CreateTrayIcon(false);
             _tray = new NotifyIcon
             {
-                Icon = trayIcon,
+                Icon = IsSystemTaskbarLight() ? _trayIconLight : _trayIconDark,
                 Text = "Antigravity · Powertools LAN",
                 Visible = true
             };
+            _prefChangedHandler = (s, e) =>
+            {
+                if (e.Category == UserPreferenceCategory.General || e.Category == UserPreferenceCategory.Color)
+                {
+                    try
+                    {
+                        if (_mainForm != null && !_mainForm.IsDisposed && _mainForm.IsHandleCreated)
+                            _mainForm.BeginInvoke((Action)UpdateTrayIconForTheme);
+                        else
+                            UpdateTrayIconForTheme();
+                    }
+                    catch { }
+                }
+            };
+            SystemEvents.UserPreferenceChanged += _prefChangedHandler;
 
             var menuRenderer = new ModernTrayMenuRenderer();
             var menu = new ContextMenuStrip
@@ -1942,6 +1995,15 @@ namespace PowertoolsLan
             catch { }
             try
             {
+                if (_prefChangedHandler != null)
+                {
+                    SystemEvents.UserPreferenceChanged -= _prefChangedHandler;
+                    _prefChangedHandler = null;
+                }
+            }
+            catch { }
+            try
+            {
                 if (_tray != null)
                 {
                     _tray.Visible = false;
@@ -1949,6 +2011,8 @@ namespace PowertoolsLan
                 }
             }
             catch { }
+            try { _trayIconLight?.Dispose(); } catch { }
+            try { _trayIconDark?.Dispose(); } catch { }
             ExitThread();
         }
     }
