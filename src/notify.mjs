@@ -24,14 +24,14 @@ export async function sendPushNotification(pushUrl, { title, body, kind = 'compl
   const channel = detectChannel(url);
   if (channel === 'invalid') return { ok: false, error: '推送 URL 格式无效' };
 
-  const safeTitle = String(title || 'Antigravity Task').trim();
+  const safeTitle = String(title || 'Agy Pulse').trim();
   const safeBody = String(body || '').trim() || safeTitle;
 
   try {
     let res;
     if (channel === 'bark') {
       const base = url.replace(/\/+$/, '');
-      const endpoint = `${base}/${encodeURIComponent(safeTitle)}/${encodeURIComponent(safeBody)}?group=Powertools&sound=silence`;
+      const endpoint = `${base}/${encodeURIComponent(safeTitle)}/${encodeURIComponent(safeBody)}?group=AgyPulse&sound=silence`;
       res = await fetch(endpoint, { method: 'GET', signal: AbortSignal.timeout(8000) });
     } else if (channel === 'ntfy') {
       res = await fetch(url, {

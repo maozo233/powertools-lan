@@ -58,7 +58,7 @@ async function checkGithubUpdate({ force = false } = {}) {
     const rawTag = String(rel?.tag_name || '').trim();
     const latestVersion = rawTag.replace(/^v/i, '');
     const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-    const zipAsset = assets.find(a => /Powertools-LAN-win-x64\.zip$/i.test(String(a?.name || '')));
+    const zipAsset = assets.find(a => /(?:Agy-Pulse|Powertools-LAN)-win-x64\.zip$/i.test(String(a?.name || '')));
     const shaAsset = assets.find(a => /^SHA256SUMS\.txt$/i.test(String(a?.name || '')));
     const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
     const result = {
@@ -196,7 +196,7 @@ function renderLocalConsoleHtml() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Powertools LAN · 本机控制台</title>
+  <title>Agy Pulse · 本机控制台</title>
   <link rel="stylesheet" href="/styles.css" />
   <style>
     body { padding: 24px 18px; overflow-y: auto; }
@@ -217,7 +217,7 @@ function renderLocalConsoleHtml() {
     <div class="agy-card">
       <div class="card-header">
         <div class="card-title-group">
-          <h2 id="c-title" class="card-title" style="font-size:16px;">Agy Powertools LAN · Local Console</h2>
+          <h2 id="c-title" class="card-title" style="font-size:16px;">Agy Pulse · Local Console</h2>
           <div id="c-sub" class="card-title-sub">Scan the QR code on your phone or iPad to connect without entering the code</div>
         </div>
         <a id="c-open-btn" class="btn primary" href="/">Open Dashboard</a>
@@ -257,8 +257,8 @@ function renderLocalConsoleHtml() {
       const zh = isZh();
       document.documentElement.lang = zh ? 'zh-CN' : 'en';
       if (info.antigravityTheme) document.documentElement.setAttribute('data-theme', info.antigravityTheme);
-      document.title = zh ? 'Powertools LAN · 本机控制台' : 'Powertools LAN · Local Console';
-      document.getElementById('c-title').textContent = zh ? 'Agy Powertools LAN · 本机控制台' : 'Agy Powertools LAN · Local Console';
+      document.title = zh ? 'Agy Pulse · 本机控制台' : 'Agy Pulse · Local Console';
+      document.getElementById('c-title').textContent = zh ? 'Agy Pulse · 本机控制台' : 'Agy Pulse · Local Console';
       document.getElementById('c-sub').textContent = zh
         ? '使用手机 / iPad / 副屏扫描二维码即可直接免输配对码进入看板'
         : 'Scan the QR code on your phone or iPad to connect without entering the code';
@@ -468,7 +468,7 @@ export async function startLanServer(bridge, config) {
         if (pathname === '/api/local/test-push') {
           const targetUrl = (searchParams.get('url') || pushUrl || '').trim();
           sendPushNotification(targetUrl, {
-            title: 'Antigravity Powertools 测试推送',
+            title: 'Agy Pulse 测试推送',
             body: '推送通道配置成功！任务完成时将自动发送提醒。',
             kind: 'complete'
           }).then(result => {

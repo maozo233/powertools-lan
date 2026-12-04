@@ -1,4 +1,5 @@
 # Local runtime config (contains local pair code / push webhook URL)
+agy-pulse.config.json
 powertools-lan.config.json
 
 # Build & release artifacts (published via GitHub Releases)
