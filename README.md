@@ -88,8 +88,8 @@ powershell -ExecutionPolicy Bypass -File desktop/build-exe.ps1 -Sign -Package
 ```
 
 - 桌面透明悬浮宿主面向 Windows 10/11（需系统 WebView2 Runtime 与 .NET 10 Desktop Runtime）；macOS / Linux 可直接通过命令行启动局域网 Web 看板。
-- Release 安装包使用作者本地自签名 SHA-256 证书（`CN=maozo233`）；如需本机显示“受信任”，可手动导入附带的 `Powertools-LAN-CodeSigning.cer`。
+- Release 安装包中的 `Agy-Pulse.exe` 使用作者本地自签名 SHA-256 证书（`CN=maozo233`）并提供 `SHA256SUMS.txt` 校验。
 
 ## 许可与边界
 
-本仓库中由作者原创与 AI 辅助完成的代码采用 **MIT License**。本项目为独立只读配套工具，与 Antigravity 及 Agy Powertools 官方无隶属关系；绝不修改任何第三方插件文件或数据目录，所有本地配置仅保存于本项目根目录 `powertools-lan.config.json`。
+本仓库中由作者原创与 AI 辅助完成的代码采用 **MIT License**。本项目为独立只读配套工具，与 Antigravity 及 Agy Powertools 官方无隶属关系；绝不修改任何第三方插件文件或数据目录，所有本地配置仅保存于本项目根目录 `agy-pulse.config.json`。
