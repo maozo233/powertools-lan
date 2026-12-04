@@ -1,6 +1,6 @@
 {
   "name": "powertools-lan",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Standalone zero-dependency read-only LAN dashboard for Agy Powertools",
   "type": "module",
   "private": true,
