@@ -79,14 +79,19 @@ const $ = id => document.getElementById(id);
 
 function saveCollapseState() {
   if (state.miniMode) return;
+  const ui = {
+    alertsEnabled: Boolean(state.alertsEnabled),
+    toolsExpanded: Boolean(state.toolsExpanded),
+    progressExpanded: Boolean(state.progressExpanded),
+    quotaExpanded: Boolean(state.quotaExpanded),
+    activeTasksExpanded: Boolean(state.activeTasksExpanded),
+    collapsedProjects: Array.from(state.collapsedProjects)
+  };
   try {
-    localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify({
-      toolsExpanded: Boolean(state.toolsExpanded),
-      progressExpanded: Boolean(state.progressExpanded),
-      quotaExpanded: Boolean(state.quotaExpanded),
-      activeTasksExpanded: Boolean(state.activeTasksExpanded),
-      collapsedProjects: Array.from(state.collapsedProjects)
-    }));
+    localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(ui));
+  } catch {}
+  try {
+    window.chrome?.webview?.postMessage({ type: 'saveUiState', ui });
   } catch {}
 }
 
@@ -233,31 +238,38 @@ function playAlertTone(kind = 'complete', { forceTest = false } = {}) {
   if (!forceTest && !state.alertsEnabled) return;
   const ctx = unlockAudio();
   if (!ctx) return;
-  try {
-    const now = ctx.currentTime;
-    const notes = kind === 'error'
-      ? [{ f: 392, t: 0, d: 0.16 }, { f: 311, t: 0.18, d: 0.24 }]
-      : kind === 'waiting'
-        ? [{ f: 587.33, t: 0, d: 0.15 }, { f: 880, t: 0.14, d: 0.24 }]
-        : kind === 'start'
-          ? [{ f: 659.25, t: 0, d: 0.13 }]
-          : kind === 'test'
-            ? [{ f: 587.33, t: 0, d: 0.12 }]
-            : [{ f: 523.25, t: 0, d: 0.14 }, { f: 659.25, t: 0.12, d: 0.14 }, { f: 783.99, t: 0.24, d: 0.28 }];
-    for (const n of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(n.f, now + n.t);
-      gain.gain.setValueAtTime(0.0001, now + n.t);
-      gain.gain.exponentialRampToValueAtTime(kind === 'start' ? 0.11 : 0.14, now + n.t + 0.018);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + n.t);
-      osc.stop(now + n.t + n.d + 0.02);
-    }
-  } catch {}
+  const scheduleNotes = () => {
+    try {
+      const now = ctx.currentTime + 0.015;
+      const notes = kind === 'error'
+        ? [{ f: 392, t: 0, d: 0.16 }, { f: 311, t: 0.18, d: 0.24 }]
+        : kind === 'waiting'
+          ? [{ f: 587.33, t: 0, d: 0.15 }, { f: 880, t: 0.14, d: 0.24 }]
+          : kind === 'start'
+            ? [{ f: 659.25, t: 0, d: 0.13 }]
+            : kind === 'test'
+              ? [{ f: 587.33, t: 0, d: 0.12 }]
+              : [{ f: 523.25, t: 0, d: 0.14 }, { f: 659.25, t: 0.12, d: 0.14 }, { f: 783.99, t: 0.24, d: 0.28 }];
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.f, now + n.t);
+        gain.gain.setValueAtTime(0.0001, now + n.t);
+        gain.gain.exponentialRampToValueAtTime(kind === 'start' ? 0.11 : 0.14, now + n.t + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.02);
+      }
+    } catch {}
+  };
+  if (ctx.state === 'suspended') {
+    ctx.resume().then(scheduleNotes).catch(() => {});
+  } else {
+    scheduleNotes();
+  }
 }
 
 function triggerHaptics(kind = 'complete') {
@@ -343,6 +355,7 @@ function showToast(title, body = '', kind = 'complete', { persistent = false, co
   } else {
     stack.appendChild(slot);
   }
+  void slot.offsetHeight;
   requestAnimationFrame(() => {
     slot.classList.add('visible');
     scheduleFitHeight(0);
@@ -2394,6 +2407,209 @@ async function showPairModal() {
   });
 }
 
+const SKIPPED_UPDATE_KEY = 'pt-lan-skipped-update';
+let activeUpdateInfo = null;
+let updateModalBusy = false;
+
+function closeUpdateModal() {
+  if (updateModalBusy) return;
+  const slot = $('update-toast-slot');
+  if (!slot) return;
+  playCloseSound();
+  slot.classList.remove('visible');
+  slot.classList.add('leaving');
+  setTimeout(() => {
+    slot.remove();
+    scheduleFitHeight(40);
+  }, 390);
+}
+
+function handleUpdateHostStatus(msg) {
+  const slot = $('update-toast-slot');
+  if (!slot) return;
+  const wrap = $('update-progress-wrap');
+  const textEl = $('update-progress-text');
+  const pctEl = $('update-progress-pct');
+  const fillEl = $('update-progress-fill');
+  const rowEl = $('update-progress-row');
+  const nowBtn = $('update-now-btn');
+  const laterBtn = $('update-later-btn');
+  const skipBtn = $('update-skip-btn');
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
+
+  if (wrap) wrap.hidden = false;
+  if (rowEl) rowEl.classList.remove('error');
+
+  const stage = String(msg?.stage || '');
+  const pct = Math.max(0, Math.min(100, Number(msg?.progress) || 0));
+
+  if (stage === 'downloading') {
+    if (textEl) textEl.textContent = isZh ? '正在下载更新包…' : 'Downloading update…';
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+  } else if (stage === 'verifying') {
+    if (textEl) textEl.textContent = isZh ? '正在校验 SHA-256…' : 'Verifying SHA-256…';
+    if (pctEl) pctEl.textContent = '100%';
+    if (fillEl) fillEl.style.width = '100%';
+  } else if (stage === 'extracting') {
+    if (textEl) textEl.textContent = isZh ? '正在解压更新文件…' : 'Extracting files…';
+    if (pctEl) pctEl.textContent = '100%';
+    if (fillEl) fillEl.style.width = '100%';
+  } else if (stage === 'restarting') {
+    if (textEl) textEl.textContent = isZh ? '正在替换文件并重启…' : 'Applying update & restarting…';
+    if (pctEl) pctEl.textContent = '100%';
+    if (fillEl) fillEl.style.width = '100%';
+  } else if (stage === 'error') {
+    updateModalBusy = false;
+    if (rowEl) rowEl.classList.add('error');
+    if (textEl) {
+      textEl.textContent = isZh
+        ? `更新失败：${msg?.message || '请前往 GitHub 手动下载'}`
+        : `Update failed: ${msg?.message || 'Please download from GitHub'}`;
+    }
+    if (pctEl) pctEl.textContent = '';
+    if (nowBtn) {
+      nowBtn.disabled = false;
+      nowBtn.textContent = isZh ? '重试更新' : 'Retry';
+    }
+    if (laterBtn) laterBtn.disabled = false;
+    if (skipBtn) skipBtn.disabled = false;
+  }
+  scheduleFitHeight(0);
+}
+
+function showUpdateModal(info) {
+  if (!info || !info.latestVersion) return;
+  const stack = $('toast-stack');
+  if (!stack || $('update-toast-slot')) return;
+  activeUpdateInfo = info;
+  updateModalBusy = false;
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
+  const curVer = String(info.currentVersion || '').replace(/^v/i, '');
+  const nextVer = String(info.latestVersion || '').replace(/^v/i, '');
+  const releaseUrl = info.releaseUrl || `https://github.com/maozo233/powertools-lan/releases/tag/v${nextVer}`;
+
+  const slot = document.createElement('div');
+  slot.id = 'update-toast-slot';
+  slot.className = 'toast-slot';
+  slot.innerHTML = `
+    <div class="toast-slot-inner">
+      <div class="toast-item update" role="dialog" aria-labelledby="update-modal-title">
+        <div class="update-head">
+          <div class="update-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+          </div>
+          <div class="update-title-row">
+            <h3 id="update-modal-title" class="update-title">${isZh ? '发现新版本' : 'Update Available'}</h3>
+            <span class="update-ver-pill">v${escapeHtml(curVer)} → v${escapeHtml(nextVer)}</span>
+          </div>
+        </div>
+        <p class="update-body">
+          ${isZh
+            ? `Agy Powertools LAN v${escapeHtml(nextVer)} 已发布，前往 <a id="update-gh-link" class="update-gh-link" href="${escapeHtml(releaseUrl)}">GitHub ↗</a> 查看更新说明。`
+            : `v${escapeHtml(nextVer)} is ready. View release notes on <a id="update-gh-link" class="update-gh-link" href="${escapeHtml(releaseUrl)}">GitHub ↗</a>.`}
+        </p>
+        <div id="update-progress-wrap" class="update-progress-wrap" hidden>
+          <div id="update-progress-row" class="update-progress-row">
+            <span id="update-progress-text"></span>
+            <span id="update-progress-pct">0%</span>
+          </div>
+          <div class="update-progress-track">
+            <div id="update-progress-fill" class="update-progress-fill"></div>
+          </div>
+        </div>
+        <div class="update-actions">
+          <button id="update-skip-btn" class="update-skip-btn" type="button">${isZh ? '跳过此版本' : `Skip v${escapeHtml(nextVer)}`}</button>
+          <div class="update-spacer"></div>
+          <button id="update-later-btn" class="update-later-btn" type="button">${isZh ? '稍后提醒' : 'Later'}</button>
+          <button id="update-now-btn" class="update-now-btn" type="button">${isZh ? '立即更新' : 'Update Now'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+  stack.prepend(slot);
+  void slot.offsetHeight;
+  requestAnimationFrame(() => {
+    slot.classList.add('visible');
+    scheduleFitHeight(0);
+  });
+
+  $('update-gh-link')?.addEventListener('click', e => {
+    e.preventDefault();
+    playClickSound();
+    if (window.chrome?.webview) {
+      try { window.chrome.webview.postMessage({ type: 'openExternalUrl', url: releaseUrl }); } catch {}
+    } else {
+      window.open(releaseUrl, '_blank', 'noopener');
+    }
+  });
+  $('update-later-btn')?.addEventListener('click', closeUpdateModal);
+  $('update-skip-btn')?.addEventListener('click', () => {
+    try { localStorage.setItem(SKIPPED_UPDATE_KEY, nextVer); } catch {}
+    closeUpdateModal();
+  });
+  $('update-now-btn')?.addEventListener('click', () => {
+    if (updateModalBusy) return;
+    playClickSound();
+    if (window.chrome?.webview && info.downloadUrl) {
+      updateModalBusy = true;
+      const nowBtn = $('update-now-btn');
+      const laterBtn = $('update-later-btn');
+      const skipBtn = $('update-skip-btn');
+      if (nowBtn) {
+        nowBtn.disabled = true;
+        nowBtn.textContent = isZh ? '更新中…' : 'Updating…';
+      }
+      if (laterBtn) laterBtn.disabled = true;
+      if (skipBtn) skipBtn.disabled = true;
+      handleUpdateHostStatus({ stage: 'downloading', progress: 0 });
+      try {
+        window.chrome.webview.postMessage({
+          type: 'installUpdate',
+          downloadUrl: info.downloadUrl,
+          sha256Url: info.sha256Url || '',
+          version: nextVer
+        });
+      } catch {
+        handleUpdateHostStatus({ stage: 'error', message: 'Host IPC error' });
+      }
+    } else if (window.chrome?.webview) {
+      try { window.chrome.webview.postMessage({ type: 'openExternalUrl', url: releaseUrl }); } catch {}
+    } else {
+      window.open(releaseUrl, '_blank', 'noopener');
+    }
+  });
+}
+
+let updateCheckScheduled = false;
+function checkUpstreamUpdateOnce() {
+  if (updateCheckScheduled || !window.chrome?.webview) return;
+  updateCheckScheduled = true;
+  setTimeout(() => {
+    try {
+      if (state.authRequired) return;
+      window.chrome.webview.postMessage({ type: 'checkUpdate' });
+    } catch {}
+  }, 3500);
+}
+
+function handleUpdateCheckResult(info) {
+  if (!info?.ok || !info.hasUpdate || !info.latestVersion) return;
+  if (state.authRequired) return;
+  const skipped = localStorage.getItem(SKIPPED_UPDATE_KEY) || '';
+  if (skipped === String(info.latestVersion).replace(/^v/i, '')) return;
+  showUpdateModal(info);
+}
+
+// Allow quick local visual preview in DevTools if needed
+window.__previewUpdateModal = (ver = '1.0.3') => showUpdateModal({
+  currentVersion: '1.0.2',
+  latestVersion: ver,
+  hasUpdate: true,
+  releaseUrl: `https://github.com/maozo233/powertools-lan/releases/tag/v${ver}`,
+  downloadUrl: ''
+});
+
 async function bootstrap() {
   try {
     const params = new URLSearchParams();
@@ -2428,6 +2644,7 @@ async function bootstrap() {
     renderOverviewView();
     connectSse();
     scheduleFitHeight(0);
+    checkUpstreamUpdateOnce();
   } catch (err) {
     if (err.message !== 'AUTH_REQUIRED') {
       state.sseState = 'error';
@@ -2505,6 +2722,7 @@ $('window-close-btn')?.addEventListener('click', () => {
 $('notify-btn')?.addEventListener('click', () => {
   state.alertsEnabled = !state.alertsEnabled;
   localStorage.setItem('pt-lan-alerts', state.alertsEnabled ? '1' : '0');
+  saveCollapseState();
   renderNotifyBtn();
   const isZh = /^zh/i.test(String(state.settings?.language || ''));
   showCornerToast(
@@ -2551,7 +2769,7 @@ $('mini-exit-btn')?.addEventListener('click', () => {
 });
 
 // Tactile click sound: dedicated open/close controls handle their own click vs muffled "tong" sound
-const SELF_SOUND_SELECTOR = '#window-close-btn, #sidebar-open-btn, #sidebar-close-btn, #pin-btn, #mini-btn, #mini-exit-btn, #notify-btn, #tp-progress-toggle, #tp-quota-toggle, #tp-tools-toggle, #bg-tasks-toggle, .proj-header';
+const SELF_SOUND_SELECTOR = '#window-close-btn, #sidebar-open-btn, #sidebar-close-btn, #pin-btn, #mini-btn, #mini-exit-btn, #notify-btn, #tp-progress-toggle, #tp-quota-toggle, #tp-tools-toggle, #bg-tasks-toggle, .proj-header, #update-close-btn, #update-later-btn, #update-skip-btn, #update-now-btn';
 document.addEventListener('pointerdown', e => {
   unlockAudio();
   const btn = e.target?.closest?.('button:not([disabled]), [role="button"]');
@@ -2569,7 +2787,8 @@ document.addEventListener('click', e => {
 // Close dropdown sidebar on Escape
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (state.miniMode) exitMiniMode();
+    if ($('update-toast-slot')) closeUpdateModal();
+    else if (state.miniMode) exitMiniMode();
     else closeMobileSidebar();
   }
 });
@@ -2593,6 +2812,24 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     if (msg.type === 'topMost') {
       state.topMost = Boolean(msg.value);
       renderPinBtn();
+    } else if (msg.type === 'uiState' && msg.ui && typeof msg.ui === 'object') {
+      const u = msg.ui;
+      if (typeof u.alertsEnabled === 'boolean') {
+        state.alertsEnabled = u.alertsEnabled;
+        try { localStorage.setItem('pt-lan-alerts', u.alertsEnabled ? '1' : '0'); } catch {}
+        renderNotifyBtn();
+      }
+      if (!state.miniMode) {
+        if (typeof u.toolsExpanded === 'boolean') state.toolsExpanded = u.toolsExpanded;
+        if (typeof u.progressExpanded === 'boolean') state.progressExpanded = u.progressExpanded;
+        if (typeof u.quotaExpanded === 'boolean') state.quotaExpanded = u.quotaExpanded;
+        if (typeof u.activeTasksExpanded === 'boolean') state.activeTasksExpanded = u.activeTasksExpanded;
+        if (Array.isArray(u.collapsedProjects)) state.collapsedProjects = new Set(u.collapsedProjects.map(String));
+        renderSidebarProjects();
+        renderBackgroundTasks();
+        renderTaskProgressCard();
+        scheduleFitHeight(0);
+      }
     } else if (msg.type === 'screenMargins') {
       state.screenMargins = {
         top: Number(msg.top) || 0,
@@ -2617,6 +2854,10 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     } else if (msg.type === 'dragEnd') {
       isHostDragging = false;
       suppressClickUntil = Date.now() + 260;
+    } else if (msg.type === 'updateCheckResult') {
+      handleUpdateCheckResult(msg);
+    } else if (msg.type === 'updateStatus') {
+      handleUpdateHostStatus(msg);
     } else if (msg.type === 'windowShown') {
       clearTimeout(windowCloseTimer);
       windowCloseTimer = null;

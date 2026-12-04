@@ -9,6 +9,78 @@ import { sendPushNotification } from './notify.mjs';
 
 const PUBLIC_DIR = join(PROJECT_ROOT, 'public');
 const COOKIE_NAME = 'pt_lan_session';
+const GITHUB_REPO = 'maozo233/powertools-lan';
+
+function readAppVersion() {
+  try {
+    const pkg = JSON.parse(readFileSync(join(PROJECT_ROOT, 'package.json'), 'utf8'));
+    return String(pkg?.version || '0.0.0').replace(/^v/i, '');
+  } catch {
+    return '0.0.0';
+  }
+}
+
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da !== db) return da - db;
+  }
+  return 0;
+}
+
+let cachedUpdateResult = null;
+let cachedUpdateAt = 0;
+
+async function checkGithubUpdate({ force = false } = {}) {
+  const currentVersion = readAppVersion();
+  const now = Date.now();
+  if (!force && cachedUpdateResult && now - cachedUpdateAt < 30 * 60 * 1000) {
+    return { ...cachedUpdateResult, currentVersion };
+  }
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 6500);
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': `powertools-lan/${currentVersion}`
+      },
+      signal: ac.signal
+    });
+    if (!resp.ok) {
+      return { ok: false, currentVersion, hasUpdate: false, error: `HTTP ${resp.status}` };
+    }
+    const rel = await resp.json();
+    const rawTag = String(rel?.tag_name || '').trim();
+    const latestVersion = rawTag.replace(/^v/i, '');
+    const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+    const zipAsset = assets.find(a => /Powertools-LAN-win-x64\.zip$/i.test(String(a?.name || '')));
+    const shaAsset = assets.find(a => /^SHA256SUMS\.txt$/i.test(String(a?.name || '')));
+    const hasUpdate = Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+    const result = {
+      ok: true,
+      currentVersion,
+      latestVersion,
+      tagName: rawTag || (latestVersion ? `v${latestVersion}` : ''),
+      hasUpdate,
+      releaseUrl: String(rel?.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`),
+      downloadUrl: String(zipAsset?.browser_download_url || ''),
+      sha256Url: String(shaAsset?.browser_download_url || ''),
+      publishedAt: String(rel?.published_at || '')
+    };
+    cachedUpdateResult = result;
+    cachedUpdateAt = now;
+    return result;
+  } catch (err) {
+    return { ok: false, currentVersion, hasUpdate: false, error: err?.message || 'network_error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const MIME_TYPES = Object.freeze({
   '.html': 'text/html; charset=utf-8',
@@ -411,6 +483,15 @@ export async function startLanServer(bridge, config) {
           const svg = renderQrSvg(target);
           res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(svg);
+          return;
+        }
+        if (pathname === '/api/local/check-update') {
+          const force = searchParams.get('force') === '1';
+          checkGithubUpdate({ force }).then(result => {
+            sendJson(res, 200, result);
+          }).catch(() => {
+            sendJson(res, 200, { ok: false, currentVersion: readAppVersion(), hasUpdate: false });
+          });
           return;
         }
       }

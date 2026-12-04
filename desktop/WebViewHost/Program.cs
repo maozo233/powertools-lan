@@ -4,10 +4,13 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -315,6 +318,8 @@ namespace PowertoolsLan
     {
         private readonly WebView2 _webView;
         private readonly string _url;
+        private readonly string _projectRoot;
+        private bool _isUpdating;
         private bool _allowClose;
         private bool _initialized;
         private bool _miniMode;
@@ -341,8 +346,15 @@ namespace PowertoolsLan
         private SnapV _snapV = SnapV.None;
         private bool _hasSavedLocation;
         private bool _savedNormalTopMost;
+        private bool _devToolsEnabled;
+        private readonly object _configLock = new object();
 
-        private static string GetWindowStatePath()
+        private string GetRootConfigPath()
+        {
+            return Path.Combine(_projectRoot, "powertools-lan.config.json");
+        }
+
+        private static string GetLegacyWindowStatePath()
         {
             string dir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -350,23 +362,92 @@ namespace PowertoolsLan
             return Path.Combine(dir, "window-state.json");
         }
 
+        private JsonObject ReadConfigObject()
+        {
+            try
+            {
+                string path = GetRootConfigPath();
+                if (File.Exists(path))
+                {
+                    var node = JsonNode.Parse(File.ReadAllText(path));
+                    if (node is JsonObject obj) return obj;
+                }
+            }
+            catch { }
+            return new JsonObject();
+        }
+
+        private void WriteConfigObject(JsonObject obj)
+        {
+            try
+            {
+                string path = GetRootConfigPath();
+                var opts = new JsonSerializerOptions { WriteIndented = true };
+                File.WriteAllText(path, obj.ToJsonString(opts));
+            }
+            catch { }
+        }
+
         private void SaveWindowState()
         {
             try
             {
                 if (IsDisposed || WindowState == FormWindowState.Minimized) return;
-                string path = GetWindowStatePath();
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                int saveW = (_miniMode && _normalBoundsBeforeMini.HasValue) ? _normalBoundsBeforeMini.Value.Width : Width;
-                int saveH = (_miniMode && _normalBoundsBeforeMini.HasValue) ? _normalBoundsBeforeMini.Value.Height : Height;
-                bool saveTopMost = _miniMode ? _savedNormalTopMost : TopMost;
-                string sh = _snapH == SnapH.Left ? "left" : (_snapH == SnapH.Right ? "right" : "none");
-                string sv = _snapV == SnapV.Top ? "top" : (_snapV == SnapV.Bottom ? "bottom" : "none");
-                string json = string.Format(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    "{{\"x\":{0},\"y\":{1},\"w\":{2},\"h\":{3},\"snapH\":\"{4}\",\"snapV\":\"{5}\",\"topMost\":{6}}}",
-                    Left, Top, saveW, saveH, sh, sv, saveTopMost ? "true" : "false");
-                File.WriteAllText(path, json);
+                lock (_configLock)
+                {
+                    var root = ReadConfigObject();
+                    root.Remove("debug");
+                    if (!root.ContainsKey("DevTools")) root["DevTools"] = _devToolsEnabled;
+                    int saveW = (_miniMode && _normalBoundsBeforeMini.HasValue) ? _normalBoundsBeforeMini.Value.Width : Width;
+                    int saveH = (_miniMode && _normalBoundsBeforeMini.HasValue) ? _normalBoundsBeforeMini.Value.Height : Height;
+                    bool saveTopMost = _miniMode ? _savedNormalTopMost : TopMost;
+                    string sh = _snapH == SnapH.Left ? "left" : (_snapH == SnapH.Right ? "right" : "none");
+                    string sv = _snapV == SnapV.Top ? "top" : (_snapV == SnapV.Bottom ? "bottom" : "none");
+                    root["window"] = new JsonObject
+                    {
+                        ["x"] = Left,
+                        ["y"] = Top,
+                        ["w"] = saveW,
+                        ["h"] = saveH,
+                        ["snapH"] = sh,
+                        ["snapV"] = sv,
+                        ["topMost"] = saveTopMost
+                    };
+                    WriteConfigObject(root);
+                }
+            }
+            catch { }
+        }
+
+        private void SaveUiState(JsonElement uiEl)
+        {
+            try
+            {
+                lock (_configLock)
+                {
+                    var root = ReadConfigObject();
+                    root.Remove("debug");
+                    if (!root.ContainsKey("DevTools")) root["DevTools"] = _devToolsEnabled;
+                    root["ui"] = JsonNode.Parse(uiEl.GetRawText());
+                    WriteConfigObject(root);
+                }
+            }
+            catch { }
+        }
+
+        private void SendUiStateToWeb()
+        {
+            try
+            {
+                lock (_configLock)
+                {
+                    var root = ReadConfigObject();
+                    if (root["ui"] is JsonObject uiObj)
+                    {
+                        string payload = "{\"type\":\"uiState\",\"ui\":" + uiObj.ToJsonString() + "}";
+                        PostWebMessage(payload);
+                    }
+                }
             }
             catch { }
         }
@@ -375,30 +456,60 @@ namespace PowertoolsLan
         {
             try
             {
-                string path = GetWindowStatePath();
-                if (!File.Exists(path)) return;
-                using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                var root = doc.RootElement;
-                int x = root.TryGetProperty("x", out var xp) && xp.TryGetInt32(out int xv) ? xv : Left;
-                int y = root.TryGetProperty("y", out var yp) && yp.TryGetInt32(out int yv) ? yv : Top;
-                int w = root.TryGetProperty("w", out var wp) && wp.TryGetInt32(out int wv) ? wv : Width;
-                int h = root.TryGetProperty("h", out var hp) && hp.TryGetInt32(out int hv) ? hv : Height;
-                string sh = root.TryGetProperty("snapH", out var shp) ? shp.GetString() : "none";
-                string sv = root.TryGetProperty("snapV", out var svp) ? svp.GetString() : "none";
-                _snapH = sh == "left" ? SnapH.Left : (sh == "right" ? SnapH.Right : SnapH.None);
-                _snapV = sv == "top" ? SnapV.Top : (sv == "bottom" ? SnapV.Bottom : SnapV.None);
-                if (root.TryGetProperty("topMost", out var tp) && (tp.ValueKind == JsonValueKind.True || tp.ValueKind == JsonValueKind.False))
+                bool needWriteBack = false;
+                JsonObject rootObj;
+                lock (_configLock)
                 {
-                    _savedNormalTopMost = tp.GetBoolean();
-                    if (TopMost != _savedNormalTopMost) TopMost = _savedNormalTopMost;
+                    rootObj = ReadConfigObject();
+                    if (rootObj.Remove("debug")) needWriteBack = true;
+                    if (rootObj["DevTools"] is JsonValue dv && dv.TryGetValue<bool>(out bool dt))
+                    {
+                        _devToolsEnabled = dt;
+                    }
+                    else
+                    {
+                        _devToolsEnabled = false;
+                        rootObj["DevTools"] = false;
+                        needWriteBack = true;
+                    }
                 }
 
-                w = Math.Max(GetMinWidthPhys(false), w);
-                h = Math.Max(MinimumSize.Height, h);
-                Point clamped = ComputeAnchoredLocation(x, y, w, h);
-                StartPosition = FormStartPosition.Manual;
-                SetBounds(clamped.X, clamped.Y, w, h);
-                _hasSavedLocation = true;
+                JsonObject winObj = rootObj["window"] as JsonObject;
+                if (winObj == null && File.Exists(GetLegacyWindowStatePath()))
+                {
+                    try
+                    {
+                        winObj = JsonNode.Parse(File.ReadAllText(GetLegacyWindowStatePath())) as JsonObject;
+                        if (winObj != null) needWriteBack = true;
+                    }
+                    catch { }
+                }
+
+                if (winObj != null)
+                {
+                    int x = winObj["x"]?.GetValue<int>() ?? Left;
+                    int y = winObj["y"]?.GetValue<int>() ?? Top;
+                    int w = winObj["w"]?.GetValue<int>() ?? Width;
+                    int h = winObj["h"]?.GetValue<int>() ?? Height;
+                    string sh = winObj["snapH"]?.GetValue<string>() ?? "none";
+                    string sv = winObj["snapV"]?.GetValue<string>() ?? "none";
+                    _snapH = sh == "left" ? SnapH.Left : (sh == "right" ? SnapH.Right : SnapH.None);
+                    _snapV = sv == "top" ? SnapV.Top : (sv == "bottom" ? SnapV.Bottom : SnapV.None);
+                    if (winObj["topMost"] is JsonValue tv && tv.TryGetValue<bool>(out bool tm))
+                    {
+                        _savedNormalTopMost = tm;
+                        if (TopMost != _savedNormalTopMost) TopMost = _savedNormalTopMost;
+                    }
+
+                    w = Math.Max(GetMinWidthPhys(false), w);
+                    h = Math.Max(MinimumSize.Height, h);
+                    Point clamped = ComputeAnchoredLocation(x, y, w, h);
+                    StartPosition = FormStartPosition.Manual;
+                    SetBounds(clamped.X, clamped.Y, w, h);
+                    _hasSavedLocation = true;
+                }
+
+                if (needWriteBack) SaveWindowState();
             }
             catch { }
         }
@@ -416,6 +527,7 @@ namespace PowertoolsLan
 
         public event Action<bool> TopMostChanged;
         public event Action<bool> ThemeChanged;
+        public event Action UpdateRestartRequested;
 
         public void SetTopMost(bool value)
         {
@@ -824,9 +936,10 @@ namespace PowertoolsLan
             SendScreenMargins();
         }
 
-        public MainForm(string url, Icon appIcon)
+        public MainForm(string url, Icon appIcon, string projectRoot)
         {
             _url = url;
+            _projectRoot = projectRoot;
             Text = "Antigravity · Powertools LAN";
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
@@ -999,8 +1112,11 @@ namespace PowertoolsLan
                 var settings = _webView.CoreWebView2.Settings;
                 settings.IsStatusBarEnabled = false;
                 settings.AreDefaultContextMenusEnabled = false;
-                settings.AreDevToolsEnabled = true;
+                settings.AreDevToolsEnabled = _devToolsEnabled;
+                settings.AreBrowserAcceleratorKeysEnabled = _devToolsEnabled;
                 settings.IsZoomControlEnabled = false;
+                settings.IsPinchZoomEnabled = false;
+                settings.IsSwipeNavigationEnabled = false;
 
                 _webView.ZoomFactor = _miniMode ? 1.0 : NormalModeZoom;
                 _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
@@ -1047,7 +1163,15 @@ namespace PowertoolsLan
                 }
                 else if (msgType == "getTopMost")
                 {
-                    BeginInvoke((Action)(() => PostWebMessage("{\"type\":\"topMost\",\"value\":" + (TopMost ? "true" : "false") + "}")));
+                    BeginInvoke((Action)(() =>
+                    {
+                        PostWebMessage("{\"type\":\"topMost\",\"value\":" + (TopMost ? "true" : "false") + "}");
+                        SendUiStateToWeb();
+                    }));
+                }
+                else if (msgType == "saveUiState" && root.TryGetProperty("ui", out var uiProp))
+                {
+                    SaveUiState(uiProp);
                 }
                 else if (msgType == "setMiniMode" && root.TryGetProperty("value", out var miniProp))
                 {
@@ -1078,6 +1202,30 @@ namespace PowertoolsLan
                 {
                     bool isDark = darkProp.ValueKind == JsonValueKind.True;
                     BeginInvoke((Action)(() => ThemeChanged?.Invoke(isDark)));
+                }
+                else if (msgType == "openExternalUrl" && root.TryGetProperty("url", out var urlProp))
+                {
+                    string targetUrl = urlProp.GetString() ?? "";
+                    if (targetUrl.StartsWith("https://github.com/maozo233/powertools-lan", StringComparison.OrdinalIgnoreCase) ||
+                        targetUrl.StartsWith("https://github.com/WhiteBr1ck/agy-powertools", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            Process.Start(new ProcessStartInfo(targetUrl) { UseShellExecute = true });
+                        }
+                        catch { }
+                    }
+                }
+                else if (msgType == "checkUpdate")
+                {
+                    _ = Task.Run(() => CheckUpdateAsync());
+                }
+                else if (msgType == "installUpdate" && root.TryGetProperty("downloadUrl", out var dlProp))
+                {
+                    string dlUrl = dlProp.GetString() ?? "";
+                    string shaUrl = root.TryGetProperty("sha256Url", out var shProp) ? (shProp.GetString() ?? "") : "";
+                    string ver = root.TryGetProperty("version", out var vProp) ? (vProp.GetString() ?? "latest") : "latest";
+                    _ = Task.Run(() => InstallUpdateAsync(dlUrl, shaUrl, ver));
                 }
                 else if (msgType == "resize" && root.TryGetProperty("dir", out var dirProp))
                 {
@@ -1196,6 +1344,253 @@ namespace PowertoolsLan
                 }
             }
             catch { }
+        }
+
+        private static int CompareSemver(string a, string b)
+        {
+            string[] pa = (a ?? "").TrimStart('v', 'V').Split('.');
+            string[] pb = (b ?? "").TrimStart('v', 'V').Split('.');
+            int len = Math.Max(Math.Max(pa.Length, pb.Length), 3);
+            for (int i = 0; i < len; i++)
+            {
+                int da = (i < pa.Length && int.TryParse(pa[i].Split('-')[0], out int va)) ? va : 0;
+                int db = (i < pb.Length && int.TryParse(pb[i].Split('-')[0], out int vb)) ? vb : 0;
+                if (da != db) return da - db;
+            }
+            return 0;
+        }
+
+        private string ReadCurrentVersion()
+        {
+            try
+            {
+                string pkgPath = Path.Combine(_projectRoot, "package.json");
+                if (File.Exists(pkgPath))
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(pkgPath));
+                    if (doc.RootElement.TryGetProperty("version", out var vp))
+                        return (vp.GetString() ?? "0.0.0").TrimStart('v', 'V');
+                }
+            }
+            catch { }
+            return "0.0.0";
+        }
+
+        private async Task CheckUpdateAsync()
+        {
+            string curVer = ReadCurrentVersion();
+            try
+            {
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Powertools-LAN/" + curVer);
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+                string raw = await client.GetStringAsync("https://api.github.com/repos/maozo233/powertools-lan/releases/latest");
+                using var doc = JsonDocument.Parse(raw);
+                var root = doc.RootElement;
+                string tag = root.TryGetProperty("tag_name", out var tp) ? (tp.GetString() ?? "").Trim() : "";
+                string latestVer = tag.TrimStart('v', 'V');
+                string releaseUrl = root.TryGetProperty("html_url", out var hp) ? (hp.GetString() ?? "") : "";
+                if (string.IsNullOrEmpty(releaseUrl))
+                    releaseUrl = "https://github.com/maozo233/powertools-lan/releases/latest";
+
+                string dlUrl = "";
+                string shaUrl = "";
+                if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var a in assets.EnumerateArray())
+                    {
+                        string name = a.TryGetProperty("name", out var np) ? (np.GetString() ?? "") : "";
+                        string burl = a.TryGetProperty("browser_download_url", out var bp) ? (bp.GetString() ?? "") : "";
+                        if (name.EndsWith("Powertools-LAN-win-x64.zip", StringComparison.OrdinalIgnoreCase)) dlUrl = burl;
+                        else if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) shaUrl = burl;
+                    }
+                }
+
+                bool hasUpdate = !string.IsNullOrEmpty(latestVer) && CompareSemver(latestVer, curVer) > 0;
+                string payload = JsonSerializer.Serialize(new
+                {
+                    type = "updateCheckResult",
+                    ok = true,
+                    currentVersion = curVer,
+                    latestVersion = latestVer,
+                    tagName = tag,
+                    hasUpdate,
+                    releaseUrl,
+                    downloadUrl = dlUrl,
+                    sha256Url = shaUrl
+                });
+                BeginInvoke((Action)(() => PostWebMessage(payload)));
+            }
+            catch { }
+        }
+
+        private void PostUpdateStatus(string stage, int progress, string message = "")
+        {
+            string safeMsg = (message ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
+            string json = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "{{\"type\":\"updateStatus\",\"stage\":\"{0}\",\"progress\":{1},\"message\":\"{2}\"}}",
+                stage, progress, safeMsg);
+            try { BeginInvoke((Action)(() => PostWebMessage(json))); } catch { }
+        }
+
+        private async Task InstallUpdateAsync(string downloadUrl, string sha256Url, string version)
+        {
+            if (_isUpdating) return;
+            const string allowedPrefix = "https://github.com/maozo233/powertools-lan/releases/download/";
+            if (string.IsNullOrWhiteSpace(downloadUrl) || !downloadUrl.StartsWith(allowedPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                PostUpdateStatus("error", 0, "Invalid download URL");
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(sha256Url) && !sha256Url.StartsWith(allowedPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                sha256Url = "";
+            }
+
+            _isUpdating = true;
+            try
+            {
+                string safeVer = new string(Array.FindAll((version ?? "latest").ToCharArray(), c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_'));
+                if (string.IsNullOrEmpty(safeVer)) safeVer = "latest";
+                string workDir = Path.Combine(Path.GetTempPath(), "PowertoolsLAN-Update-" + safeVer + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+                string zipPath = Path.Combine(workDir, "Powertools-LAN-win-x64.zip");
+                string extractDir = Path.Combine(workDir, "extracted");
+                Directory.CreateDirectory(workDir);
+
+                using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Powertools-LAN-Updater/1.0");
+
+                PostUpdateStatus("downloading", 0);
+                using (var resp = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead))
+                {
+                    resp.EnsureSuccessStatusCode();
+                    long total = resp.Content.Headers.ContentLength ?? -1;
+                    using var stream = await resp.Content.ReadAsStreamAsync();
+                    using var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
+                    byte[] buffer = new byte[65536];
+                    long readTotal = 0;
+                    int lastPct = -1;
+                    int n;
+                    while ((n = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                    {
+                        await fs.WriteAsync(buffer, 0, n);
+                        readTotal += n;
+                        if (total > 0)
+                        {
+                            int pct = (int)Math.Min(100, Math.Round((readTotal * 100.0) / total));
+                            if (pct != lastPct)
+                            {
+                                lastPct = pct;
+                                PostUpdateStatus("downloading", pct);
+                            }
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(sha256Url))
+                {
+                    PostUpdateStatus("verifying", 100);
+                    string sumsText = await client.GetStringAsync(sha256Url);
+                    string expectedHash = "";
+                    foreach (string rawLine in sumsText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string line = rawLine.Trim();
+                        if (line.IndexOf("Powertools-LAN-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                            if (parts.Length >= 1 && parts[0].Length == 64)
+                            {
+                                expectedHash = parts[0].ToUpperInvariant();
+                                break;
+                            }
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(expectedHash))
+                    {
+                        using var sha = SHA256.Create();
+                        using var fsCheck = File.OpenRead(zipPath);
+                        byte[] hashBytes = sha.ComputeHash(fsCheck);
+                        string actualHash = BitConverter.ToString(hashBytes).Replace("-", "").ToUpperInvariant();
+                        if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new Exception("SHA-256 mismatch");
+                        }
+                    }
+                }
+
+                PostUpdateStatus("extracting", 100);
+                ZipFile.ExtractToDirectory(zipPath, extractDir, true);
+
+                // Resolve root directory inside extracted zip (supports flat or single-folder zip)
+                string srcRoot = extractDir;
+                if (!File.Exists(Path.Combine(srcRoot, "Powertools-LAN.exe")))
+                {
+                    string[] subDirs = Directory.GetDirectories(extractDir);
+                    if (subDirs.Length == 1 && File.Exists(Path.Combine(subDirs[0], "Powertools-LAN.exe")))
+                    {
+                        srcRoot = subDirs[0];
+                    }
+                }
+                if (!File.Exists(Path.Combine(srcRoot, "Powertools-LAN.exe")))
+                {
+                    throw new Exception("Package missing Powertools-LAN.exe");
+                }
+
+                string scriptPath = Path.Combine(workDir, "apply-update.ps1");
+                int curPid = Environment.ProcessId;
+                string escapedSrc = srcRoot.Replace("'", "''");
+                string escapedDst = _projectRoot.Replace("'", "''");
+                string escapedWork = workDir.Replace("'", "''");
+
+                string psScript = string.Join("\r\n", new[]
+                {
+                    "$ErrorActionPreference = 'SilentlyContinue'",
+                    $"$oldPid = {curPid}",
+                    "$deadline = (Get-Date).AddSeconds(15)",
+                    "while ((Get-Date) -lt $deadline) {",
+                    "  if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { break }",
+                    "  Start-Sleep -Milliseconds 150",
+                    "}",
+                    "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*powertools-lan.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+                    "Start-Sleep -Milliseconds 300",
+                    $"$src = '{escapedSrc}'",
+                    $"$dst = '{escapedDst}'",
+                    "Get-ChildItem -Path $src -Recurse -File | ForEach-Object {",
+                    "  $rel = $_.FullName.Substring($src.Length).TrimStart('\\', '/')",
+                    "  if ($rel -ieq 'powertools-lan.config.json') { return }",
+                    "  $target = Join-Path $dst $rel",
+                    "  $tdir = Split-Path -Parent $target",
+                    "  if ($tdir -and -not (Test-Path $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }",
+                    "  for ($i = 0; $i -lt 10; $i++) {",
+                    "    try { Copy-Item -Path $_.FullName -Destination $target -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 200 }",
+                    "  }",
+                    "}",
+                    "$exe = Join-Path $dst 'Powertools-LAN.exe'",
+                    "if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $dst }",
+                    "Start-Sleep -Milliseconds 800",
+                    $"Remove-Item -Path '{escapedWork}' -Recurse -Force -ErrorAction SilentlyContinue"
+                });
+                File.WriteAllText(scriptPath, psScript, System.Text.Encoding.UTF8);
+
+                PostUpdateStatus("restarting", 100);
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + scriptPath + "\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                Process.Start(psi);
+                await Task.Delay(250);
+                BeginInvoke((Action)(() => UpdateRestartRequested?.Invoke()));
+            }
+            catch (Exception ex)
+            {
+                _isUpdating = false;
+                PostUpdateStatus("error", 0, ex.Message);
+            }
         }
     }
 
@@ -1362,12 +1757,13 @@ namespace PowertoolsLan
             if (StartServer(_port, _authEnabled))
             {
                 _tray.Text = "Antigravity · Powertools LAN (:" + _port + ")";
-                _mainForm = new MainForm("http://127.0.0.1:" + _port, appIcon);
+                _mainForm = new MainForm("http://127.0.0.1:" + _port, appIcon, _projectRoot);
                 _mainForm.ThemeChanged += isDark =>
                 {
                     menuRenderer.IsDark = isDark;
                     menu.Invalidate();
                 };
+                _mainForm.UpdateRestartRequested += () => ExitApp();
                 _mainForm.Show();
                 StartAlertPolling();
             }
