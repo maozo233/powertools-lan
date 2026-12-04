@@ -432,49 +432,42 @@ namespace PowertoolsLan
                         g.DrawPath(borderPen, bgPath);
                 }
 
-                // Exact 1:1 App Logo geometry from public/favicon.svg (256x256 -> size)
+                // Exact 1:1 App Logo geometry from public/favicon.svg (110x110 -> size)
                 Color stroke = isLightTaskbar ? Color.FromArgb(255, 24, 24, 27) : Color.White;
                 float strokeW = (isLightTaskbar ? 1.85f : 1.95f) * unit;
-                float s = size / 256.0f;
-
-                static void AddQuadBezier(GraphicsPath path, float x0, float y0, float qx, float qy, float x1, float y1)
-                {
-                    float c1x = x0 + (2.0f / 3.0f) * (qx - x0);
-                    float c1y = y0 + (2.0f / 3.0f) * (qy - y0);
-                    float c2x = x1 + (2.0f / 3.0f) * (qx - x1);
-                    float c2y = y1 + (2.0f / 3.0f) * (qy - y1);
-                    path.AddBezier(x0, y0, c1x, c1y, c2x, c2y, x1, y1);
-                }
+                float s = size / 110.0f;
 
                 using (var pen = new Pen(stroke, strokeW) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
-                    // 1. Top smooth gentle arch: M 66 78 Q 128 48 190 78
+                    // 1. Top arch: M32 37.625 C47.5 30.125 63 30.125 78.5 37.625
                     using (var p1 = new GraphicsPath())
                     {
-                        AddQuadBezier(p1, 66 * s, 78 * s, 128 * s, 48 * s, 190 * s, 78 * s);
+                        p1.AddBezier(32f * s, 37.625f * s, 47.5f * s, 30.125f * s, 63f * s, 30.125f * s, 78.5f * s, 37.625f * s);
                         g.DrawPath(pen, p1);
                     }
 
-                    // 2. Middle chevron band: M 74 120 L 116 95 Q 128 88 140 95 L 182 120
+                    // 2. Middle chevron: M35 55.7 L50.75 46.3 C53.75 44.5667 56.75 44.5667 59.75 46.3 L75.5 55.7
                     using (var p2 = new GraphicsPath())
                     {
-                        p2.AddLine(74 * s, 120 * s, 116 * s, 95 * s);
-                        AddQuadBezier(p2, 116 * s, 95 * s, 128 * s, 88 * s, 140 * s, 95 * s);
-                        p2.AddLine(140 * s, 95 * s, 182 * s, 120 * s);
+                        p2.AddLine(35f * s, 55.7f * s, 50.75f * s, 46.3f * s);
+                        p2.AddBezier(50.75f * s, 46.3f * s, 53.75f * s, 44.5667f * s, 56.75f * s, 44.5667f * s, 59.75f * s, 46.3f * s);
+                        p2.AddLine(59.75f * s, 46.3f * s, 75.5f * s, 55.7f * s);
                         g.DrawPath(pen, p2);
                     }
 
-                    // 3. Open triangle A with bottom-right notch:
-                    // M 134 202 L 88 202 Q 79 202 83 194 L 124 132 Q 128 126 132 132 L 173 194 Q 177 202 168 202 L 164 202
+                    // 3. Open-notch triangle A:
+                    // M57.7683 77 H40.3783 C38.0933 77 37.4548 76.4155 38.4629 75.2466 L53.9878 61.6575
+                    // C54.9959 60.7808 56.0041 60.7808 57.0122 61.6575 L72.5371 75.2466
+                    // C73.5452 76.4155 72.9067 77 70.6217 77 H69.1095
                     using (var p3 = new GraphicsPath())
                     {
-                        p3.AddLine(134 * s, 202 * s, 88 * s, 202 * s);
-                        AddQuadBezier(p3, 88 * s, 202 * s, 79 * s, 202 * s, 83 * s, 194 * s);
-                        p3.AddLine(83 * s, 194 * s, 124 * s, 132 * s);
-                        AddQuadBezier(p3, 124 * s, 132 * s, 128 * s, 126 * s, 132 * s, 132 * s);
-                        p3.AddLine(132 * s, 132 * s, 173 * s, 194 * s);
-                        AddQuadBezier(p3, 173 * s, 194 * s, 177 * s, 202 * s, 168 * s, 202 * s);
-                        p3.AddLine(168 * s, 202 * s, 164 * s, 202 * s);
+                        p3.AddLine(57.7683f * s, 77f * s, 40.3783f * s, 77f * s);
+                        p3.AddBezier(40.3783f * s, 77f * s, 38.0933f * s, 77f * s, 37.4548f * s, 76.4155f * s, 38.4629f * s, 75.2466f * s);
+                        p3.AddLine(38.4629f * s, 75.2466f * s, 53.9878f * s, 61.6575f * s);
+                        p3.AddBezier(53.9878f * s, 61.6575f * s, 54.9959f * s, 60.7808f * s, 56.0041f * s, 60.7808f * s, 57.0122f * s, 61.6575f * s);
+                        p3.AddLine(57.0122f * s, 61.6575f * s, 72.5371f * s, 75.2466f * s);
+                        p3.AddBezier(72.5371f * s, 75.2466f * s, 73.5452f * s, 76.4155f * s, 72.9067f * s, 77f * s, 70.6217f * s, 77f * s);
+                        p3.AddLine(70.6217f * s, 77f * s, 69.1095f * s, 77f * s);
                         g.DrawPath(pen, p3);
                     }
                 }
@@ -496,10 +489,11 @@ namespace PowertoolsLan
         private Rectangle? _miniCollapsedBounds;
         private bool _miniWasExpanded;
         private bool _miniDraggedWhileExpanded;
+        private bool _miniDraggedSinceEnter;
         private bool _isDarkTheme;
         private FloatingNoticeForm _noticeForm;
-        private double _normalMinWidthCss = 420.0;
-        private double _maxContentHeightCss = 720.0;
+        private double _normalMinWidthCss = 472.0;
+        private double _maxContentHeightCss = 776.0;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT
@@ -522,7 +516,13 @@ namespace PowertoolsLan
 
         private string GetRootConfigPath()
         {
-            return Path.Combine(_projectRoot, "powertools-lan.config.json");
+            string modern = Path.Combine(_projectRoot, "agy-pulse.config.json");
+            string legacy = Path.Combine(_projectRoot, "powertools-lan.config.json");
+            if (!File.Exists(modern) && File.Exists(legacy))
+            {
+                try { File.Move(legacy, modern); } catch { return legacy; }
+            }
+            return modern;
         }
 
         private static string GetLegacyWindowStatePath()
@@ -741,10 +741,11 @@ namespace PowertoolsLan
         {
             scale = DeviceDpi / 96.0;
             double cssScale = GetEffectiveScale(_miniMode);
-            padL = (int)Math.Round((_miniMode ? 48.0 : 20.0) * cssScale);
-            padR = (int)Math.Round((_miniMode ? 48.0 : 20.0) * cssScale);
-            padT = (int)Math.Round((_miniMode ? 48.0 : 18.0) * cssScale);
-            padB = (int)Math.Round((_miniMode ? 48.0 : 22.0) * cssScale);
+            double padX = _miniMode ? 92.0 : 48.0;
+            padL = (int)Math.Round(padX * cssScale);
+            padR = (int)Math.Round(padX * cssScale);
+            padT = (int)Math.Round(48.0 * cssScale);
+            padB = (int)Math.Round(48.0 * cssScale);
         }
 
         private void GetWorkingAreaLimits(int x, int y, int width, int height, out int minX, out int maxX, out int minY, out int maxY, out double scale)
@@ -807,7 +808,7 @@ namespace PowertoolsLan
             {
                 double cssScale = GetEffectiveScale(_miniMode);
                 var wa = Screen.FromHandle(Handle).WorkingArea;
-                int stageCss = _miniMode ? 440 : 720;
+                int stageCss = _miniMode ? 440 : 776;
                 int stageH = Math.Min((int)Math.Ceiling(stageCss * cssScale), Math.Max(h, wa.Height - 24));
                 stageH = Math.Max(h, stageH);
                 int topOffset = h - stageH;
@@ -948,9 +949,11 @@ namespace PowertoolsLan
                     if (nx != Left || ny != Top)
                     {
                         _miniCollapsedBounds = null;
-                        if (_miniMode && _miniWasExpanded)
+                        if (_miniMode)
                         {
-                            _miniDraggedWhileExpanded = true;
+                            _miniDraggedSinceEnter = true;
+                            if (_miniWasExpanded)
+                                _miniDraggedWhileExpanded = true;
                         }
                         SetBounds(nx, ny, Width, Height, BoundsSpecified.Location);
                     }
@@ -985,7 +988,7 @@ namespace PowertoolsLan
         private int GetMinWidthPhys(bool forMini)
         {
             double cssScale = GetEffectiveScale(forMini);
-            double cssMin = forMini ? 340.0 : Math.Max(420.0, _normalMinWidthCss);
+            double cssMin = forMini ? 428.0 : Math.Max(472.0, _normalMinWidthCss);
             return (int)Math.Ceiling(cssMin * cssScale);
         }
 
@@ -1025,20 +1028,21 @@ namespace PowertoolsLan
                 _miniCollapsedBounds = null;
                 _miniWasExpanded = false;
                 _miniDraggedWhileExpanded = false;
+                _miniDraggedSinceEnter = false;
 
-                // Shrink horizontally to minimum compact width (360px logical)
+                // Shrink horizontally to compact width (264px card + 92px*2 transparent sides = 448px logical)
                 MinimumSize = new Size(GetMinWidthPhys(true), 110);
-                nextW = Math.Max(MinimumSize.Width, (int)Math.Round(360.0 * scale));
+                nextW = Math.Max(MinimumSize.Width, (int)Math.Round(448.0 * scale));
                 nextH = Height;
 
                 // Align to nearest horizontal edge (if closer to right edge, keep right card border aligned)
                 double normScale = GetEffectiveScale(false);
                 double miniScale = GetEffectiveScale(true);
-                int oldPadL = (int)Math.Round(20.0 * normScale);
-                int oldPadR = (int)Math.Round(20.0 * normScale);
-                int oldPadT = (int)Math.Round(18.0 * normScale);
-                int newPadL = (int)Math.Round(48.0 * miniScale);
-                int newPadR = (int)Math.Round(48.0 * miniScale);
+                int oldPadL = (int)Math.Round(48.0 * normScale);
+                int oldPadR = (int)Math.Round(48.0 * normScale);
+                int oldPadT = (int)Math.Round(48.0 * normScale);
+                int newPadL = (int)Math.Round(92.0 * miniScale);
+                int newPadR = (int)Math.Round(92.0 * miniScale);
                 int newPadT = (int)Math.Round(48.0 * miniScale);
 
                 int availLeft = (Left + oldPadL) - wa.Left;
@@ -1050,10 +1054,12 @@ namespace PowertoolsLan
             }
             else
             {
+                bool wasDraggedInMini = _miniDraggedSinceEnter;
                 _miniMode = false;
                 _miniCollapsedBounds = null;
                 _miniWasExpanded = false;
                 _miniDraggedWhileExpanded = false;
+                _miniDraggedSinceEnter = false;
 
                 // Restore full normal window width & height (never narrower than topbar minimum width)
                 double normScale = GetEffectiveScale(false);
@@ -1063,24 +1069,33 @@ namespace PowertoolsLan
                 MinimumSize = new Size(normalMinW, normalMinH);
                 nextW = _normalBoundsBeforeMini.HasValue
                     ? Math.Max(normalMinW, _normalBoundsBeforeMini.Value.Width)
-                    : Math.Max(normalMinW, (int)Math.Round(440.0 * scale));
+                    : Math.Max(normalMinW, (int)Math.Round(496.0 * scale));
                 nextH = _normalBoundsBeforeMini.HasValue
                     ? Math.Max(normalMinH, _normalBoundsBeforeMini.Value.Height)
-                    : Math.Max(normalMinH, (int)Math.Round(555.0 * scale));
+                    : Math.Max(normalMinH, (int)Math.Round(611.0 * scale));
 
-                int oldPadL = (int)Math.Round(48.0 * miniScale);
-                int oldPadR = (int)Math.Round(48.0 * miniScale);
-                int oldPadT = (int)Math.Round(48.0 * miniScale);
-                int newPadL = (int)Math.Round(20.0 * normScale);
-                int newPadR = (int)Math.Round(20.0 * normScale);
-                int newPadT = (int)Math.Round(18.0 * normScale);
+                if (!wasDraggedInMini && _normalBoundsBeforeMini.HasValue)
+                {
+                    // Exact pixel-accurate anchor restore when user did not drag the mini window
+                    nextX = _normalBoundsBeforeMini.Value.X;
+                    nextY = _normalBoundsBeforeMini.Value.Y;
+                }
+                else
+                {
+                    int oldPadL = (int)Math.Round(92.0 * miniScale);
+                    int oldPadR = (int)Math.Round(92.0 * miniScale);
+                    int oldPadT = (int)Math.Round(48.0 * miniScale);
+                    int newPadL = (int)Math.Round(48.0 * normScale);
+                    int newPadR = (int)Math.Round(48.0 * normScale);
+                    int newPadT = (int)Math.Round(48.0 * normScale);
 
-                int availLeft = (Left + oldPadL) - wa.Left;
-                int availRight = wa.Right - (Right - oldPadR);
-                nextX = availRight < availLeft
-                    ? (Right - oldPadR) + newPadR - nextW
-                    : (Left + oldPadL) - newPadL;
-                nextY = (Top + oldPadT) - newPadT;
+                    int availLeft = (Left + oldPadL) - wa.Left;
+                    int availRight = wa.Right - (Right - oldPadR);
+                    nextX = availRight < availLeft
+                        ? (Right - oldPadR) + newPadR - nextW
+                        : (Left + oldPadL) - newPadL;
+                    nextY = (Top + oldPadT) - newPadT;
+                }
             }
 
             Point clamped = ComputeAnchoredLocation(nextX, nextY, nextW, nextH);
@@ -1115,8 +1130,8 @@ namespace PowertoolsLan
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(440, 555);
-            MinimumSize = new Size(400, 152);
+            Size = new Size(496, 611);
+            MinimumSize = new Size(456, 208);
             BackColor = Color.Black;
             SetStyle(ControlStyles.ResizeRedraw, true);
 
@@ -1179,7 +1194,7 @@ namespace PowertoolsLan
                     var rect = Marshal.PtrToStructure<RECT>(m.LParam);
                     double cssScale = GetEffectiveScale(_miniMode);
                     var wa = Screen.FromHandle(Handle).WorkingArea;
-                    double capCss = Math.Min(_miniMode ? 440.0 : 720.0, _maxContentHeightCss > 0 ? _maxContentHeightCss : 720.0);
+                    double capCss = Math.Min(_miniMode ? 440.0 : 776.0, _maxContentHeightCss > 0 ? _maxContentHeightCss : 776.0);
                     int maxH = Math.Min((int)Math.Ceiling(capCss * cssScale), Math.Max(320, wa.Height - 24));
                     maxH = Math.Max(MinimumSize.Height, maxH);
                     int curH = rect.Bottom - rect.Top;
@@ -1478,7 +1493,7 @@ namespace PowertoolsLan
                         double cssScale = GetEffectiveScale(_miniMode);
                         int physH = (int)Math.Ceiling(cssHeight * cssScale);
                         var wa = Screen.FromHandle(Handle).WorkingArea;
-                        int maxCssPhys = (int)Math.Ceiling((_miniMode ? 440.0 : 720.0) * cssScale);
+                        int maxCssPhys = (int)Math.Ceiling((_miniMode ? 440.0 : 776.0) * cssScale);
                         int maxH = Math.Min(maxCssPhys, Math.Max(320, wa.Height - 24));
                         int targetH = Math.Max(MinimumSize.Height, Math.Min(maxH, physH));
 
@@ -1687,7 +1702,7 @@ namespace PowertoolsLan
                 Directory.CreateDirectory(workDir);
 
                 using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Powertools-LAN-Updater/1.0");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Agy-Pulse-Updater/1.0");
 
                 PostUpdateStatus("downloading", 0);
                 using (var resp = await client.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead))
@@ -1791,7 +1806,7 @@ namespace PowertoolsLan
                     $"$dst = '{escapedDst}'",
                     "Get-ChildItem -Path $src -Recurse -File | ForEach-Object {",
                     "  $rel = $_.FullName.Substring($src.Length).TrimStart('\\', '/')",
-                    "  if ($rel -ieq 'powertools-lan.config.json') { return }",
+                    "  if ($rel -ieq 'agy-pulse.config.json' -or $rel -ieq 'powertools-lan.config.json') { return }",
                     "  $target = Join-Path $dst $rel",
                     "  $tdir = Split-Path -Parent $target",
                     "  if ($tdir -and -not (Test-Path $tdir)) { New-Item -ItemType Directory -Path $tdir -Force | Out-Null }",
@@ -2134,7 +2149,12 @@ namespace PowertoolsLan
                     _entryScript = Path.Combine(_projectRoot, @"bin\powertools-lan.mjs");
                 }
             }
-            _configPath = Path.Combine(_projectRoot, "powertools-lan.config.json");
+            _configPath = Path.Combine(_projectRoot, "agy-pulse.config.json");
+            string legacyCfg = Path.Combine(_projectRoot, "powertools-lan.config.json");
+            if (!File.Exists(_configPath) && File.Exists(legacyCfg))
+            {
+                try { File.Move(legacyCfg, _configPath); } catch { _configPath = legacyCfg; }
+            }
             LoadSavedConfig();
 
             _trayIconLight = AppIcons.CreateTrayIcon(true, 32);
@@ -2408,7 +2428,7 @@ namespace PowertoolsLan
                 var psi = new ProcessStartInfo
                 {
                     FileName = "netsh",
-                    Arguments = "advfirewall firewall add rule name=\"Agy Powertools LAN " + port + "\" dir=in action=allow protocol=TCP localport=" + port,
+                    Arguments = "advfirewall firewall add rule name=\"Agy Pulse " + port + "\" dir=in action=allow protocol=TCP localport=" + port,
                     Verb = "runas",
                     UseShellExecute = true,
                     WindowStyle = ProcessWindowStyle.Hidden

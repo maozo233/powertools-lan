@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const PROJECT_ROOT = resolve(__dirname, '..');
-export const DEFAULT_CONFIG_PATH = join(PROJECT_ROOT, 'powertools-lan.config.json');
+export const DEFAULT_CONFIG_PATH = join(PROJECT_ROOT, 'agy-pulse.config.json');
+export const LEGACY_CONFIG_PATH = join(PROJECT_ROOT, 'powertools-lan.config.json');
 export const DEFAULT_PORT = 18900;
 export const DEFAULT_HOST = '0.0.0.0';
 

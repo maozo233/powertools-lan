@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 if ($Tray) {
-  Start-Process "wscript.exe" -ArgumentList "`"$Root\Powertools-LAN.vbs`""
+  Start-Process "wscript.exe" -ArgumentList "`"$Root\Agy-Pulse.vbs`""
   exit 0
 }
 

@@ -18,7 +18,7 @@ const ICON_BELL_ON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const ICON_BELL_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
 const ICON_MINI_ENTER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>`;
 const ICON_MINI_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
-const ICON_FOCUS_AGY = `<svg viewBox="0 0 180 180" width="16" height="16" fill="none"><path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z" fill="currentColor"/></svg>`;
+const ICON_FOCUS_AGY = `<span class="agy-logo-glyph" aria-hidden="true"></span>`;
 
 const orbCtrl = createProgressOrbController(44);
 
@@ -647,41 +647,75 @@ let miniIdleDimTimer = null;
 
 function chooseMiniExitPosition() {
   const m = state.screenMargins || {};
-  const NEED = 44;
+  const NEED_SIDE = state.miniMode ? 90 : 48;
+  const NEED_VERT = 48;
   // Priority: right -> left -> top -> bottom (prefer horizontal sides so top/bottom status bars never crowd the card)
-  if ((m.right ?? 200) >= NEED) return 'right';
-  if ((m.left ?? 200) >= NEED) return 'left';
-  if ((m.top ?? 200) >= NEED) return 'top';
-  if ((m.bottom ?? 200) >= NEED) return 'bottom';
+  if ((m.right ?? 200) >= NEED_SIDE) return 'right';
+  if ((m.left ?? 200) >= NEED_SIDE) return 'left';
+  if ((m.top ?? 200) >= NEED_VERT) return 'top';
+  if ((m.bottom ?? 200) >= NEED_VERT) return 'bottom';
   return 'left';
 }
 
 function updateMiniExitBtn() {
   const wrap = $('mini-float-actions');
+  const exitBtn = $('mini-exit-btn');
   if (!state.miniMode) {
     document.body.classList.remove('pt-mini-inactive');
   }
   if (!wrap) return;
-  if (!state.miniMode) {
+  const isWidget = Boolean(window.chrome?.webview);
+  if (!isWidget) {
     wrap.classList.remove('visible');
     wrap.hidden = true;
     return;
   }
-  if (document.body.classList.contains('pt-snap-bottom')) {
-    let cardTop = Infinity;
+  // In normal widget mode, hide Exit Mini button and show only Antigravity focus button on hover
+  if (exitBtn) exitBtn.hidden = !state.miniMode;
+
+  // Assign dynamic cascade indices (--btn-idx: 0, 1, 2...) across all visible floating buttons
+  let visIdx = 0;
+  wrap.querySelectorAll('.mini-float-btn').forEach(b => {
+    if (b.hidden) return;
+    b.style.setProperty('--btn-idx', String(visIdx));
+    b.setAttribute('data-cascade', visIdx > 0 ? '1' : '0');
+    visIdx += 1;
+  });
+
+  if (state.miniMode) {
+    if (wrap.parentElement !== document.body) {
+      document.body.appendChild(wrap);
+    }
+    // Always align to the topmost visible element (Toast -> Active Tasks -> Task progress)
+    let topmostTop = Infinity;
+    const ts = $('toast-stack');
+    if (ts) {
+      ts.querySelectorAll('.toast-slot.visible .toast-item').forEach(node => {
+        const r = node.getBoundingClientRect();
+        if (r.height > 4 && r.top < topmostTop) topmostTop = r.top;
+      });
+    }
     const vp = $('view-progress');
     if (vp) {
       vp.querySelectorAll('.agy-card').forEach(node => {
         if (node.hidden || node.offsetParent === null) return;
         const r = node.getBoundingClientRect();
-        if (r.height > 0 && r.top < cardTop) cardTop = r.top;
+        if (r.height > 4 && r.top < topmostTop) topmostTop = r.top;
       });
     }
-    if (Number.isFinite(cardTop)) {
-      wrap.style.setProperty('--mini-exit-top', `${Math.max(8, Math.round(cardTop - 40))}px`);
-      wrap.style.setProperty('--mini-exit-side-top', `${Math.max(48, Math.round(cardTop))}px`);
+    if (Number.isFinite(topmostTop)) {
+      wrap.style.setProperty('--mini-exit-top', `${Math.max(8, Math.round(topmostTop - 42))}px`);
+      wrap.style.setProperty('--mini-exit-side-top', `${Math.max(48, Math.round(topmostTop))}px`);
+    } else {
+      wrap.style.removeProperty('--mini-exit-top');
+      wrap.style.removeProperty('--mini-exit-side-top');
     }
   } else {
+    // Normal widget mode: mount directly inside .topbar so it always moves in 1:1 lockstep with topbar
+    const tb = document.querySelector('.topbar');
+    if (tb && wrap.parentElement !== tb) {
+      tb.appendChild(wrap);
+    }
     wrap.style.removeProperty('--mini-exit-top');
     wrap.style.removeProperty('--mini-exit-side-top');
   }
@@ -769,45 +803,97 @@ function scheduleMiniAutoCollapse() {
   }, 5000);
 }
 
-function enterMiniMode() {
-  if (state.miniMode) return;
-  closeMobileSidebar();
-  state.prevTopMostBeforeMini = Boolean(state.topMost);
-  state.prevExpandedBeforeMini = {
-    progressExpanded: Boolean(state.progressExpanded),
-    quotaExpanded: Boolean(state.quotaExpanded),
-    activeTasksExpanded: Boolean(state.activeTasksExpanded),
-    toolsExpanded: Boolean(state.toolsExpanded)
-  };
-  state.miniMode = true;
-  state.view = 'progress';
-  $('view-progress').hidden = false;
-  $('view-overview').hidden = true;
-  $('tab-progress')?.classList.add('active');
-  $('tab-overview')?.classList.remove('active');
+let modeMorphBusy = false;
+let modeMorphOutTimer = null;
+let modeMorphInTimer = null;
+let modeMorphCleanTimer = null;
 
-  // Default: collapse all tabs to minimal size unless manually clicked
-  state.progressExpanded = false;
-  state.quotaExpanded = false;
-  state.activeTasksExpanded = false;
-  state.toolsExpanded = false;
-
-  document.body.classList.add('pt-mini-mode');
-  renderMiniBtn();
-  renderBackgroundTasks();
-  renderTaskProgressCard();
-
-  // Auto-enable always-on-top in mini mode
-  if (!state.topMost) {
-    state.topMost = true;
-    renderPinBtn();
-    try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: true }); } catch {}
+function runModeMorphTransition(toMini, commitFn) {
+  const shell = document.querySelector('.app-shell');
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  if (!shell || reduced) {
+    commitFn();
+    return;
   }
-  try { window.chrome?.webview?.postMessage({ type: 'setMiniMode', value: true }); } catch {}
-  state.pointerInsideWindow = false;
-  updateMiniExitBtn();
-  scheduleMiniAutoCollapse();
-  scheduleFitHeight(0, { forceAuto: true });
+  if (modeMorphBusy) return;
+  modeMorphBusy = true;
+  clearTimeout(modeMorphOutTimer);
+  clearTimeout(modeMorphInTimer);
+  clearTimeout(modeMorphCleanTimer);
+
+  // Hide floating action buttons immediately so they never linger during morph
+  const wrap = $('mini-float-actions');
+  if (wrap) wrap.classList.remove('visible');
+
+  const outCls = toMini ? 'pt-morph-to-mini-out' : 'pt-morph-to-normal-out';
+  const inStartCls = toMini ? 'pt-morph-to-mini-in-start' : 'pt-morph-to-normal-in-start';
+
+  shell.classList.remove('pt-morph-to-mini-out', 'pt-morph-to-normal-out', 'pt-morph-to-mini-in-start', 'pt-morph-to-normal-in-start', 'pt-morph-entering');
+  void shell.offsetHeight;
+  shell.classList.add(outCls);
+
+  modeMorphOutTimer = setTimeout(() => {
+    // Swap DOM & host geometry while completely transparent
+    shell.classList.remove(outCls);
+    shell.classList.add(inStartCls);
+    commitFn();
+
+    // Wait briefly for host SetBounds + ZoomFactor swap, then glide into focus
+    modeMorphInTimer = setTimeout(() => {
+      void shell.offsetHeight;
+      requestAnimationFrame(() => {
+        shell.classList.remove(inStartCls);
+        shell.classList.add('pt-morph-entering');
+        modeMorphCleanTimer = setTimeout(() => {
+          shell.classList.remove('pt-morph-entering');
+          modeMorphBusy = false;
+        }, 340);
+      });
+    }, 50);
+  }, 170);
+}
+
+function enterMiniMode() {
+  if (state.miniMode || modeMorphBusy) return;
+  runModeMorphTransition(true, () => {
+    closeMobileSidebar();
+    state.prevTopMostBeforeMini = Boolean(state.topMost);
+    state.prevExpandedBeforeMini = {
+      progressExpanded: Boolean(state.progressExpanded),
+      quotaExpanded: Boolean(state.quotaExpanded),
+      activeTasksExpanded: Boolean(state.activeTasksExpanded),
+      toolsExpanded: Boolean(state.toolsExpanded)
+    };
+    state.miniMode = true;
+    state.view = 'progress';
+    $('view-progress').hidden = false;
+    $('view-overview').hidden = true;
+    $('tab-progress')?.classList.add('active');
+    $('tab-overview')?.classList.remove('active');
+
+    // Default: collapse all tabs to minimal size unless manually clicked
+    state.progressExpanded = false;
+    state.quotaExpanded = false;
+    state.activeTasksExpanded = false;
+    state.toolsExpanded = false;
+
+    document.body.classList.add('pt-mini-mode');
+    renderMiniBtn();
+    renderBackgroundTasks();
+    renderTaskProgressCard();
+
+    // Auto-enable always-on-top in mini mode
+    if (!state.topMost) {
+      state.topMost = true;
+      renderPinBtn();
+      try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: true }); } catch {}
+    }
+    try { window.chrome?.webview?.postMessage({ type: 'setMiniMode', value: true }); } catch {}
+    state.pointerInsideWindow = false;
+    updateMiniExitBtn();
+    scheduleMiniAutoCollapse();
+    scheduleFitHeight(0, { forceAuto: true });
+  });
 }
 
 function syncTopbarMinWidth() {
@@ -819,38 +905,40 @@ function syncTopbarMinWidth() {
       if (!tbLeft || !tbRight) return;
       const leftW = Math.ceil(tbLeft.scrollWidth);
       const rightW = Math.ceil(tbRight.scrollWidth);
-      // 40px app-shell horiz padding + 22px topbar padding/border + 16px breathing gap between left & right
-      const minW = Math.max(416, leftW + rightW + 78);
+      // 96px app-shell horiz padding + 22px topbar padding/border + 16px breathing gap between left & right
+      const minW = Math.max(472, leftW + rightW + 134);
       window.chrome.webview.postMessage({ type: 'setMinWidth', width: minW });
     } catch {}
   });
 }
 
 function exitMiniMode() {
-  if (!state.miniMode) return;
-  cancelMiniAutoCollapse();
-  state.miniMode = false;
-  document.body.classList.remove('pt-mini-mode');
+  if (!state.miniMode || modeMorphBusy) return;
+  runModeMorphTransition(false, () => {
+    cancelMiniAutoCollapse();
+    state.miniMode = false;
+    document.body.classList.remove('pt-mini-mode');
 
-  if (state.prevExpandedBeforeMini) {
-    state.progressExpanded = state.prevExpandedBeforeMini.progressExpanded;
-    state.quotaExpanded = state.prevExpandedBeforeMini.quotaExpanded;
-    state.activeTasksExpanded = state.prevExpandedBeforeMini.activeTasksExpanded;
-    state.toolsExpanded = state.prevExpandedBeforeMini.toolsExpanded;
-  }
+    if (state.prevExpandedBeforeMini) {
+      state.progressExpanded = state.prevExpandedBeforeMini.progressExpanded;
+      state.quotaExpanded = state.prevExpandedBeforeMini.quotaExpanded;
+      state.activeTasksExpanded = state.prevExpandedBeforeMini.activeTasksExpanded;
+      state.toolsExpanded = state.prevExpandedBeforeMini.toolsExpanded;
+    }
 
-  renderMiniBtn();
-  updateMiniExitBtn();
-  renderBackgroundTasks();
-  renderTaskProgressCard();
+    renderMiniBtn();
+    updateMiniExitBtn();
+    renderBackgroundTasks();
+    renderTaskProgressCard();
 
-  // Restore previous TopMost state
-  state.topMost = Boolean(state.prevTopMostBeforeMini);
-  renderPinBtn();
-  try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: state.topMost }); } catch {}
-  try { window.chrome?.webview?.postMessage({ type: 'setMiniMode', value: false }); } catch {}
-  syncTopbarMinWidth();
-  scheduleFitHeight(0, { forceAuto: true });
+    // Restore previous TopMost state
+    state.topMost = Boolean(state.prevTopMostBeforeMini);
+    renderPinBtn();
+    try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: state.topMost }); } catch {}
+    try { window.chrome?.webview?.postMessage({ type: 'setMiniMode', value: false }); } catch {}
+    syncTopbarMinWidth();
+    scheduleFitHeight(0, { forceAuto: true });
+  });
 }
 
 function applyPowertoolsSettings({ skipSweep = false } = {}) {
@@ -1786,7 +1874,7 @@ function renderLanView() {
   if (state.lanIfaceIdx >= list.length) state.lanIfaceIdx = 0;
   const cur = list[state.lanIfaceIdx];
 
-  const fwCmd = `netsh advfirewall firewall add rule name="Powertools LAN" dir=in action=allow protocol=TCP localport=${info.port}`;
+  const fwCmd = `netsh advfirewall firewall add rule name="Agy Pulse" dir=in action=allow protocol=TCP localport=${info.port}`;
   const ICON_COPY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
   const ICON_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
@@ -1908,8 +1996,8 @@ let lastFitHeight = 0;
 let userManualHeightCap = null;
 let manualResizeActive = false;
 let manualResizeEndTimer = null;
-const WIDGET_DEFAULT_MAX_CSS_HEIGHT = 580;
-const WIDGET_MAX_CSS_HEIGHT = 720;
+const WIDGET_DEFAULT_MAX_CSS_HEIGHT = 636;
+const WIDGET_MAX_CSS_HEIGHT = 776;
 const MINI_MAX_CSS_HEIGHT = 440;
 
 function syncSnapBottomCapCss() {
@@ -1950,11 +2038,11 @@ function computeUnclampedContentHeight() {
     const footEl = sb.querySelector('.sidebar-footer');
     const listH = listEl ? listEl.scrollHeight : 240;
     const footH = footEl ? footEl.offsetHeight : 36;
-    return Math.max(220, Math.ceil(98 + listH + footH));
+    return Math.max(276, Math.ceil(154 + listH + footH));
   }
   const topbar = document.querySelector('.topbar');
   const topbarH = topbar ? topbar.getBoundingClientRect().height : 46;
-  let desired = topbarH + 51;
+  let desired = topbarH + 107;
   const toastStack = $('toast-stack');
   const toastH = toastStack ? toastStack.scrollHeight : 0;
   const activeSec = state.view === 'overview' ? $('view-overview') : $('view-progress');
@@ -2064,7 +2152,7 @@ function glideTopbarByDelta(dy) {
         { transform: 'translateY(0px)' }
       ],
       {
-        duration: 320,
+        duration: 420,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
       }
     );
@@ -2203,6 +2291,7 @@ function openMobileSidebar() {
   const isWidget = document.body.classList.contains('pt-desktop-widget');
   const isSnapBottom = isWidget && document.body.classList.contains('pt-snap-bottom') && !state.miniMode;
   const tb = document.querySelector('.topbar');
+  if (topbarFlipAnim) { try { topbarFlipAnim.cancel(); } catch {} topbarFlipAnim = null; }
   const oldTop = (isSnapBottom && tb) ? tb.getBoundingClientRect().top : 0;
 
   sb.classList.add('open');
@@ -2210,11 +2299,16 @@ function openMobileSidebar() {
   if (isWidget) {
     if (isSnapBottom) {
       const desiredH = computeDesiredWidgetHeight();
-      document.documentElement.style.setProperty('--pt-sidebar-body-h', `${Math.max(120, desiredH - 70)}px`);
-      document.documentElement.style.setProperty('--pt-sidebar-top', `${Math.max(74, Math.round(window.innerHeight - desiredH + 74))}px`);
+      document.documentElement.style.setProperty('--pt-sidebar-body-h', `${Math.max(120, desiredH - 104)}px`);
     }
     document.body.classList.add('pt-sidebar-open');
     $('content-scroll')?.classList.add('pt-panel-vanished');
+    if (isSnapBottom && tb) {
+      // Measure true final layout bottom of topbar before FLIP transform so gap is always exact 10px
+      const tbRect = tb.getBoundingClientRect();
+      document.documentElement.style.setProperty('--pt-sidebar-top', `${Math.round(tbRect.bottom + 10)}px`);
+      glideTopbarByDelta(oldTop - tbRect.top);
+    }
   }
   const bd = $('sidebar-backdrop');
   if (bd && !isWidget) {
@@ -2222,10 +2316,7 @@ function openMobileSidebar() {
   }
   if (isWidget) {
     scheduleFitHeight(0);
-    if (isSnapBottom && tb) {
-      const newTop = tb.getBoundingClientRect().top;
-      glideTopbarByDelta(oldTop - newTop);
-    }
+    updateMiniExitBtn();
   }
 }
 
@@ -2469,7 +2560,7 @@ async function showPairModal() {
   overlay.innerHTML = `
     <div style="width:100%;max-width:360px;background:var(--card);border:1px solid var(--border-strong);border-radius:16px;padding:22px;box-shadow:0 16px 48px rgba(0,0,0,0.3);">
       <h3 style="margin:0 0 6px;font-size:16px;">${isZh ? '设备配对验证' : 'Pair Device'}</h3>
-      <p style="margin:0 0 14px;font-size:12.5px;color:var(--muted-foreground);">${isZh ? '请输入电脑端 Powertools-LAN 显示的 6 位配对码，或直接扫码免密进入。' : 'Enter the 6-digit pair code shown in Powertools-LAN on your PC, or scan the QR code to connect directly.'}</p>
+      <p style="margin:0 0 14px;font-size:12.5px;color:var(--muted-foreground);">${isZh ? '请输入电脑端 Agy Pulse 显示的 6 位配对码，或直接扫码免密进入。' : 'Enter the 6-digit pair code shown in Agy Pulse on your PC, or scan the QR code to connect directly.'}</p>
       <form id="pair-form" style="display:flex;flex-direction:column;gap:10px;">
         <input id="pair-code-input" type="text" inputmode="numeric" maxlength="64" autocomplete="one-time-code" placeholder="${isZh ? '6 位配对码' : '6-digit pair code'}"
           style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border-strong);background:var(--secondary);color:var(--foreground);font-size:18px;letter-spacing:0.2em;text-align:center;font-weight:700;" />
@@ -2600,8 +2691,8 @@ function showUpdateModal(info) {
         </div>
         <p class="update-body">
           ${isZh
-            ? `Agy Powertools LAN v${escapeHtml(nextVer)} 已发布，前往 <a id="update-gh-link" class="update-gh-link" href="${escapeHtml(releaseUrl)}">GitHub ↗</a> 查看更新说明。`
-            : `v${escapeHtml(nextVer)} is ready. View release notes on <a id="update-gh-link" class="update-gh-link" href="${escapeHtml(releaseUrl)}">GitHub ↗</a>.`}
+            ? `Agy Pulse v${escapeHtml(nextVer)} 已发布，前往 <a id="update-gh-link" class="update-gh-link" href="${escapeHtml(releaseUrl)}">GitHub ↗</a> 查看更新说明。`
+            : `Agy Pulse v${escapeHtml(nextVer)} is ready. View release notes on <a id="update-gh-link" class="update-gh-link" href="${escapeHtml(releaseUrl)}">GitHub ↗</a>.`}
         </p>
         <div id="update-progress-wrap" class="update-progress-wrap" hidden>
           <div id="update-progress-row" class="update-progress-row">
@@ -3185,7 +3276,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     const ro = new ResizeObserver(() => {
       scheduleFitHeight(80);
       updateScrollFadeMasks();
-      if (state.miniMode) updateMiniExitBtn();
+      if (window.chrome?.webview) updateMiniExitBtn();
     });
     const vp = $('view-progress');
     const vo = $('view-overview');

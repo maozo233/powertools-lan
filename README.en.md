@@ -34,7 +34,7 @@ Running multiple long-horizon tasks in Antigravity means constantly switching wi
 
 ## Interactions
 
-The three loops below illustrate key `v1.0.2` behaviors—magnetic edge snapping, Mini Mode dimming, and View Transition sweeps (static fallbacks are served automatically when `prefers-reduced-motion: reduce` is enabled).
+The three loops below illustrate key Agy Pulse behaviors—magnetic edge snapping, Mini Mode dimming, and View Transition sweeps (static fallbacks are served automatically when `prefers-reduced-motion: reduce` is enabled).
 
 ### Magnetic Edge Snapping · Anchor to Any Edge & Expand Cleanly
 
@@ -44,7 +44,7 @@ Drag from any non-interactive area; releasing near a screen edge or corner smoot
 
 ### Mini Mode · 2s Auto-Collapse & 5s Frosted-Glass Dimming
 
-Switching to Mini Mode snapshots the full window size and expanded states, shrinks to a compact always-on-top footprint hidden from the taskbar and `Alt+Tab`, and pops out an edge-avoiding exit button on hover (`top → right → bottom → left`). After pointer leave or blur, expanded tabs smoothly animate closed after **2s**, and after **5s** the card softens into a ~74% frosted-glass state that masks background text without stealing focus.
+Switching to Mini Mode snapshots the full window size and expanded states, shrinks to a compact always-on-top footprint hidden from the taskbar and `Alt+Tab`, and cascades horizontal quick actions on hover (`right → left → top → bottom`). After pointer leave or blur, expanded tabs smoothly animate closed after **2s**, and after **5s** the card fills soften to 90% opacity while keeping text crisp.
 
 <p align="center"><a href="docs/assets/demo-mini.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-mini-static.png" /><img src="docs/assets/demo-mini.gif" width="430" alt="Mini Mode smoothly transitions after 5s of inactivity into a ~74% frosted-glass state over background code, waking immediately on hover" /></picture></a></p>
 

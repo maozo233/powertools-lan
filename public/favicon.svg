@@ -1,24 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22252C"/>
-      <stop offset="100%" stop-color="#121418"/>
-    </linearGradient>
-    <linearGradient id="band" x1="66" y1="54" x2="190" y2="124" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#84BDFF"/>
-      <stop offset="100%" stop-color="#3B82F6"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Clean borderless dark squircle base -->
-  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#bg)"/>
-
-  <!-- Top smooth gentle arch -->
-  <path d="M 66 78 Q 128 48 190 78" stroke="url(#band)" stroke-width="15" stroke-linecap="round"/>
-
-  <!-- Middle chevron band -->
-  <path d="M 74 120 L 116 95 Q 128 88 140 95 L 182 120" stroke="url(#band)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- Open white triangle A with clean bottom-right notch -->
-  <path d="M 134 202 L 88 202 Q 79 202 83 194 L 124 132 Q 128 126 132 132 L 173 194 Q 177 202 168 202 L 164 202" stroke="#F4F6FA" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" fill="none">
+  <rect x="1" y="1" width="108" height="108" rx="25" fill="#F5F6FA" stroke="#E4E7EE" stroke-width="1.5"/>
+  <path d="M32 37.625C47.5 30.125 63 30.125 78.5 37.625" stroke="#C5CEFA" stroke-width="6" stroke-linecap="round"/>
+  <path d="M35 55.7L50.75 46.3C53.75 44.5667 56.75 44.5667 59.75 46.3L75.5 55.7" stroke="#3B49F6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M57.7683 77H40.3783C38.0933 77 37.4548 76.4155 38.4629 75.2466L53.9878 61.6575C54.9959 60.7808 56.0041 60.7808 57.0122 61.6575L72.5371 75.2466C73.5452 76.4155 72.9067 77 70.6217 77H69.1095" stroke="#FF664B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

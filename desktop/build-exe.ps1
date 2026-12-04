@@ -32,7 +32,7 @@ if ($Sign) {
     $cert = New-SelfSignedCertificate `
       -Type CodeSigningCert `
       -Subject $CertSubject `
-      -FriendlyName "Agy Powertools LAN Code Signing" `
+      -FriendlyName "Agy Pulse Code Signing" `
       -CertStoreLocation "Cert:\CurrentUser\My" `
       -HashAlgorithm SHA256 `
       -KeyLength 3072 `
@@ -70,7 +70,7 @@ if ($Package) {
   Copy-Item -Path (Join-Path $root "public") -Destination (Join-Path $stageDir "public") -Recurse -Force
 
   if ($usedCert) {
-    $cerPath = Join-Path $distRoot "Powertools-LAN-CodeSigning.cer"
+    $cerPath = Join-Path $distRoot "Agy-Pulse-CodeSigning.cer"
     Export-Certificate -Cert $usedCert -FilePath $cerPath -Force | Out-Null
     Write-Host "Exported public certificate: $cerPath"
   }
