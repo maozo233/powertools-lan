@@ -196,41 +196,99 @@ export async function createPowertoolsBridge(config) {
   const dbEventsMemCache = new Map();
   const loadedDiskCacheStamp = new Map();
   let usageSnapshotCache = { at: 0, value: null };
-  let settingsCache = { stamp: '', cssStamp: '', appStorageStamp: '', value: null };
+  let settingsCache = { stamp: '', cssStamp: '', appStorageStamp: '', agyConfigStamp: '', value: null };
   let quotaCache = { stamp: '', value: null };
 
-  const appStoragePath = process.platform === 'win32'
-    ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Antigravity', 'app_storage.json')
-    : process.platform === 'darwin'
-      ? join(homedir(), 'Library', 'Application Support', 'Antigravity', 'app_storage.json')
-      : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'Antigravity', 'app_storage.json');
+  const agyUserDataDir = process.env.ANTIGRAVITY_USER_DATA_DIR
+    ? process.env.ANTIGRAVITY_USER_DATA_DIR
+    : process.platform === 'win32'
+      ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Antigravity')
+      : process.platform === 'darwin'
+        ? join(homedir(), 'Library', 'Application Support', 'Antigravity')
+        : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'Antigravity');
+  const appStoragePath = join(agyUserDataDir, 'app_storage.json');
+  const agyConfigPath = join(homedir(), '.gemini', 'config', 'config.json');
 
-  function detectThemeFromHex(hex) {
-    if (typeof hex !== 'string') return 'auto';
-    const m = hex.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-    if (!m) return 'auto';
-    let h = m[1];
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    const r = parseInt(h.slice(0, 2), 16);
-    const g = parseInt(h.slice(2, 4), 16);
-    const b = parseInt(h.slice(4, 6), 16);
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum < 0.5 ? 'dark' : 'light';
+  function detectThemeFromColor(raw) {
+    if (typeof raw !== 'string') return 'auto';
+    const str = raw.trim();
+    const hexMatch = str.match(/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
+    if (hexMatch) {
+      let h = hexMatch[1];
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      const r = parseInt(h.slice(0, 2), 16);
+      const g = parseInt(h.slice(2, 4), 16);
+      const b = parseInt(h.slice(4, 6), 16);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      return lum < 0.5 ? 'dark' : 'light';
+    }
+    const rgbMatch = str.match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)/i);
+    if (rgbMatch) {
+      const lum = (0.299 * Number(rgbMatch[1]) + 0.587 * Number(rgbMatch[2]) + 0.114 * Number(rgbMatch[3])) / 255;
+      return lum < 0.5 ? 'dark' : 'light';
+    }
+    return 'auto';
   }
 
-  let themeCache = { stamp: '', theme: 'auto' };
-  function readAntigravityTheme() {
-    if (!existsSync(appStoragePath)) return 'auto';
-    const stamp = safeStatStamp(appStoragePath);
-    if (stamp && stamp === themeCache.stamp) return themeCache.theme;
-    try {
-      const data = safeReadJson(appStoragePath);
-      const theme = detectThemeFromHex(data?.hubSurfaceBackgroundColor);
-      themeCache = { stamp, theme };
-      return theme;
-    } catch {
-      return themeCache.theme;
+  function sanitizeCssColor(val) {
+    if (typeof val !== 'string') return '';
+    const trimmed = val.trim();
+    if (!trimmed || trimmed.length > 64) return '';
+    if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return trimmed;
+    if (/^(?:rgb|rgba|hsl|hsla|oklch|oklab)\([0-9a-zA-Z.,%\s/+-]+\)$/i.test(trimmed)) return trimmed;
+    return '';
+  }
+
+  function sanitizeThemeSeed(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const background = sanitizeCssColor(raw.background);
+    const primary = sanitizeCssColor(raw.primary);
+    const foregroundOverride = sanitizeCssColor(raw.foregroundOverride);
+    const preset = typeof raw.preset === 'string' ? raw.preset.trim().slice(0, 64) : '';
+    if (!background && !primary && !foregroundOverride && !preset) return null;
+    return { background, primary, foregroundOverride, preset };
+  }
+
+  let themeCache = { appStorageStamp: '', agyConfigStamp: '', theme: 'auto', seeds: { light: null, dark: null } };
+  function readAntigravityThemeInfo() {
+    const appStamp = safeStatStamp(appStoragePath);
+    const cfgStamp = safeStatStamp(agyConfigPath);
+    if (
+      appStamp === themeCache.appStorageStamp &&
+      cfgStamp === themeCache.agyConfigStamp &&
+      (appStamp || cfgStamp)
+    ) {
+      return { theme: themeCache.theme, seeds: themeCache.seeds };
     }
+
+    let theme = 'auto';
+    let seeds = { light: null, dark: null };
+
+    const cfgData = existsSync(agyConfigPath) ? safeReadJson(agyConfigPath) : null;
+    const userSettings = cfgData?.userSettings;
+    if (userSettings && typeof userSettings === 'object') {
+      const mode = String(userSettings.themeMode || '').toUpperCase();
+      if (mode.includes('LIGHT')) theme = 'light';
+      else if (mode.includes('DARK')) theme = 'dark';
+      else if (mode.includes('INHERIT')) theme = 'auto';
+
+      seeds = {
+        light: sanitizeThemeSeed(userSettings.customThemeSeedsLight),
+        dark: sanitizeThemeSeed(userSettings.customThemeSeedsDark)
+      };
+    }
+
+    // Fallback to app_storage.json hubSurfaceBackgroundColor when themeMode is absent
+    if (theme === 'auto' && !(userSettings && String(userSettings.themeMode || '').toUpperCase().includes('INHERIT'))) {
+      if (existsSync(appStoragePath)) {
+        const storageData = safeReadJson(appStoragePath);
+        const detected = detectThemeFromColor(storageData?.hubSurfaceBackgroundColor);
+        if (detected !== 'auto') theme = detected;
+      }
+    }
+
+    themeCache = { appStorageStamp: appStamp, agyConfigStamp: cfgStamp, theme, seeds };
+    return { theme, seeds };
   }
 
   function getSettingsSnapshot() {
@@ -238,6 +296,7 @@ export async function createPowertoolsBridge(config) {
     const customCssPath = join(resolvedPluginDataDir, 'custom.css');
     const stamp = safeStatStamp(settingsPath);
     const appStorageStamp = safeStatStamp(appStoragePath);
+    const agyConfigStamp = safeStatStamp(agyConfigPath);
     const rawSettings = stamp === settingsCache.stamp && settingsCache.value
       ? settingsCache.value.settings
       : settingsMod.normalizeSettings(safeReadJson(settingsPath) || {});
@@ -249,6 +308,7 @@ export async function createPowertoolsBridge(config) {
       stamp === settingsCache.stamp &&
       cssStamp === settingsCache.cssStamp &&
       appStorageStamp === settingsCache.appStorageStamp &&
+      agyConfigStamp === settingsCache.agyConfigStamp &&
       settingsCache.value
     ) {
       return settingsCache.value;
@@ -257,8 +317,8 @@ export async function createPowertoolsBridge(config) {
     let customCss = '';
     if (cssEnabled && existsSync(customCssPath)) {
       try {
-        const st = lstatSync(customCssPath);
-        if (!st.isSymbolicLink() && st.isFile() && st.size <= CUSTOM_CSS_MAX_BYTES) {
+        const st = statSync(customCssPath);
+        if (st.isFile() && st.size <= CUSTOM_CSS_MAX_BYTES) {
           customCss = readFileSync(customCssPath, 'utf8');
         }
       } catch {
@@ -266,15 +326,16 @@ export async function createPowertoolsBridge(config) {
       }
     }
 
-    const antigravityTheme = readAntigravityTheme();
+    const themeInfo = readAntigravityThemeInfo();
     const value = {
       settings: rawSettings,
       customCss,
       customCssEnabled: cssEnabled,
-      antigravityTheme,
+      antigravityTheme: themeInfo.theme,
+      antigravityThemeSeeds: themeInfo.seeds,
       updatedAtMs: Date.now()
     };
-    settingsCache = { stamp, cssStamp, appStorageStamp, value };
+    settingsCache = { stamp, cssStamp, appStorageStamp, agyConfigStamp, value };
     return value;
   }
 
@@ -1059,6 +1120,7 @@ export async function createPowertoolsBridge(config) {
       customCss: settingsSnap.customCss,
       customCssEnabled: settingsSnap.customCssEnabled,
       antigravityTheme: settingsSnap.antigravityTheme,
+      antigravityThemeSeeds: settingsSnap.antigravityThemeSeeds,
       currencyMeta: pricingMod.CURRENCY_META,
       fxRates,
       pricingMeta: {
@@ -1177,6 +1239,7 @@ export async function createPowertoolsBridge(config) {
     resolvedAppDataDir,
     resolvedPluginDataDir,
     resolvedAppStoragePath: appStoragePath,
+    resolvedAgyConfigPath: agyConfigPath,
     getPowertoolsLiveCss,
     getSettingsSnapshot,
     getQuotaSnapshot,

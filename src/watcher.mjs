@@ -42,7 +42,8 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
       const sig = hashPayload({
         settings: snap.settings,
         customCss: snap.customCss,
-        antigravityTheme: snap.antigravityTheme
+        antigravityTheme: snap.antigravityTheme,
+        antigravityThemeSeeds: snap.antigravityThemeSeeds
       });
       if (!force && sig === lastSettingsHash) return;
       lastSettingsHash = sig;
@@ -52,6 +53,7 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
           customCss: snap.customCss,
           customCssEnabled: snap.customCssEnabled,
           antigravityTheme: snap.antigravityTheme,
+          antigravityThemeSeeds: snap.antigravityThemeSeeds,
           updatedAtMs: snap.updatedAtMs
         });
       }
@@ -212,6 +214,23 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
         });
         wAgy.on('error', () => {});
         watchers.push(wAgy);
+      } catch {}
+    }
+
+    const agyConfigDir = bridge.resolvedAgyConfigPath ? dirname(bridge.resolvedAgyConfigPath) : '';
+    if (agyConfigDir && existsSync(agyConfigDir)) {
+      try {
+        const wCfg = watch(agyConfigDir, { persistent: false }, (_eventType, filename) => {
+          const name = String(filename || '');
+          if (!name || name === 'config.json') {
+            clearTimeout(settingsDebounce);
+            settingsDebounce = setTimeout(() => {
+              broadcastSettings(false);
+            }, 180);
+          }
+        });
+        wCfg.on('error', () => {});
+        watchers.push(wCfg);
       } catch {}
     }
 
