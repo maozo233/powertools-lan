@@ -1,41 +1,48 @@
-/* Antigravity & Agy Powertools unified CSS variables */
-:root {
+/* Antigravity & Agy Powertools unified CSS variables (zero-specificity :where() so user custom.css always wins) */
+:where(:root) {
   --background: #f8f9fb;
   --foreground: #18181b;
   --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
   --secondary: #f1f3f5;
   --secondary-foreground: #52525b;
+  --muted: var(--secondary);
   --muted-foreground: #71717a;
   --primary: #4285f4;
   --primary-foreground: #ffffff;
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
   --border: rgba(24, 24, 27, 0.09);
   --border-strong: rgba(24, 24, 27, 0.16);
-  --sidebar-bg: #f4f5f7;
+  --ring: var(--primary);
+  --sidebar-bg: var(--sidebar, #f4f5f7);
   --hover-bg: rgba(24, 24, 27, 0.045);
   --active-bg: rgba(24, 24, 27, 0.075);
 
-  --badge-blue-bg: #e8f0fe;
-  --badge-blue-fg: #3b71ca;
+  --badge-blue-bg: color-mix(in srgb, var(--primary) 13%, transparent);
+  --badge-blue-fg: var(--primary);
   --timeline-dot: #5b8c3e;
   --timeline-line: rgba(24, 24, 27, 0.12);
   --quota-bar-bg: #eceef2;
-  --quota-bar-fill: #4778f5;
+  --quota-bar-fill: var(--primary);
 
-  --ok: #16a34a;
-  --warn: #c28a0a;
-  --danger: #dc2626;
+  --ok: var(--success, #16a34a);
+  --warn: var(--warning, #c28a0a);
+  --danger: var(--error, var(--destructive, #dc2626));
 
   --hm-0: rgba(24, 24, 27, 0.06);
-  --hm-1: rgba(66, 133, 244, 0.25);
-  --hm-2: rgba(66, 133, 244, 0.48);
-  --hm-3: rgba(66, 133, 244, 0.72);
-  --hm-4: #2563eb;
+  --hm-1: color-mix(in srgb, var(--primary) 25%, transparent);
+  --hm-2: color-mix(in srgb, var(--primary) 48%, transparent);
+  --hm-3: color-mix(in srgb, var(--primary) 72%, transparent);
+  --hm-4: var(--primary);
 
   --sidebar-w: 268px;
-  --radius-card: 14px;
+  --radius-card: var(--radius, 14px);
   --pad-card: 16px 18px;
   --gap-grid: 12px;
-  --font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+  --font-family: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif);
   --font-weight: 400;
   --agy-sb-beam-speed: 1;
 
@@ -49,7 +56,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-theme="auto"] {
+  :where(:root[data-theme="auto"]) {
     --background: #121316;
     --foreground: #f4f4f5;
     --card: #1a1c20;
@@ -60,30 +67,31 @@
     --primary-foreground: #0b1220;
     --border: rgba(255, 255, 255, 0.085);
     --border-strong: rgba(255, 255, 255, 0.16);
-    --sidebar-bg: #15171b;
+    --sidebar-bg: var(--sidebar, #15171b);
     --hover-bg: rgba(255, 255, 255, 0.055);
     --active-bg: rgba(255, 255, 255, 0.09);
 
-    --badge-blue-bg: rgba(91, 143, 249, 0.18);
-    --badge-blue-fg: #8ab4f8;
+    --badge-blue-bg: color-mix(in srgb, var(--primary) 18%, transparent);
+    --badge-blue-fg: color-mix(in srgb, var(--primary) 72%, #ffffff);
     --timeline-dot: #6aa84f;
     --timeline-line: rgba(255, 255, 255, 0.12);
     --quota-bar-bg: rgba(255, 255, 255, 0.09);
-    --quota-bar-fill: #5b8ff9;
+    --quota-bar-fill: var(--primary);
 
-    --ok: #4ade80;
-    --warn: #eab308;
-    --danger: #f87171;
+    --ok: var(--success, #4ade80);
+    --warn: var(--warning, #eab308);
+    --danger: var(--error, var(--destructive, #f87171));
 
     --hm-0: rgba(255, 255, 255, 0.055);
-    --hm-1: rgba(91, 143, 249, 0.25);
-    --hm-2: rgba(91, 143, 249, 0.48);
-    --hm-3: rgba(91, 143, 249, 0.72);
-    --hm-4: #5b8ff9;
+    --hm-1: color-mix(in srgb, var(--primary) 25%, transparent);
+    --hm-2: color-mix(in srgb, var(--primary) 48%, transparent);
+    --hm-3: color-mix(in srgb, var(--primary) 72%, transparent);
+    --hm-4: var(--primary);
   }
 }
 
-:root[data-theme="dark"] {
+:where(:root[data-theme="dark"]),
+:where(html.dark) {
   --background: #121316;
   --foreground: #f4f4f5;
   --card: #1a1c20;
@@ -94,26 +102,26 @@
   --primary-foreground: #0b1220;
   --border: rgba(255, 255, 255, 0.085);
   --border-strong: rgba(255, 255, 255, 0.16);
-  --sidebar-bg: #15171b;
+  --sidebar-bg: var(--sidebar, #15171b);
   --hover-bg: rgba(255, 255, 255, 0.055);
   --active-bg: rgba(255, 255, 255, 0.09);
 
-  --badge-blue-bg: rgba(91, 143, 249, 0.18);
-  --badge-blue-fg: #8ab4f8;
+  --badge-blue-bg: color-mix(in srgb, var(--primary) 18%, transparent);
+  --badge-blue-fg: color-mix(in srgb, var(--primary) 72%, #ffffff);
   --timeline-dot: #6aa84f;
   --timeline-line: rgba(255, 255, 255, 0.12);
   --quota-bar-bg: rgba(255, 255, 255, 0.09);
-  --quota-bar-fill: #5b8ff9;
+  --quota-bar-fill: var(--primary);
 
-  --ok: #4ade80;
-  --warn: #fbbf24;
-  --danger: #f87171;
+  --ok: var(--success, #4ade80);
+  --warn: var(--warning, #eab308);
+  --danger: var(--error, var(--destructive, #f87171));
 
   --hm-0: rgba(255, 255, 255, 0.055);
-  --hm-1: rgba(91, 143, 249, 0.25);
-  --hm-2: rgba(91, 143, 249, 0.48);
-  --hm-3: rgba(91, 143, 249, 0.72);
-  --hm-4: #5b8ff9;
+  --hm-1: color-mix(in srgb, var(--primary) 25%, transparent);
+  --hm-2: color-mix(in srgb, var(--primary) 48%, transparent);
+  --hm-3: color-mix(in srgb, var(--primary) 72%, transparent);
+  --hm-4: var(--primary);
 }
 
 body.pt-compact {

@@ -68,6 +68,7 @@ const state = {
   sse: null,
   sseState: 'connecting',
   theme: 'auto',
+  themeSeeds: null,
   alertsEnabled: localStorage.getItem('pt-lan-alerts') !== '0',
   prevSessionStatus: new Map(),
   prevSessionPhase: new Map(),
@@ -469,7 +470,70 @@ function syncQuotaToneAttr() {
 
 let lastAppliedDark = null;
 let lastAppliedCustomCssKey = null;
+let lastAppliedThemeSeedsKey = null;
 let colorTransitionTimer = null;
+
+function contrastForegroundForColor(rawColor) {
+  if (typeof rawColor !== 'string') return '#ffffff';
+  const m = rawColor.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
+  if (!m) return '#ffffff';
+  let h = m[1];
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.62 ? '#0b1220' : '#ffffff';
+}
+
+function buildSeedVarsBlock(seed, isDark) {
+  if (!seed || typeof seed !== 'object') return '';
+  const bg = seed.background || '';
+  const primary = seed.primary || '';
+  const fg = seed.foregroundOverride || '';
+  const lines = [];
+  if (bg) {
+    lines.push(`--background:${bg};`);
+    if (isDark) {
+      lines.push(`--card:color-mix(in srgb,${bg} 94%,#ffffff);`);
+      lines.push(`--sidebar-bg:var(--sidebar,color-mix(in srgb,${bg} 97%,#ffffff));`);
+      lines.push(`--secondary:color-mix(in srgb,${bg} 88%,#ffffff);`);
+    } else {
+      lines.push(`--card:color-mix(in srgb,${bg} 18%,#ffffff);`);
+      lines.push(`--sidebar-bg:var(--sidebar,color-mix(in srgb,${bg} 96%,#000000));`);
+      lines.push(`--secondary:color-mix(in srgb,${bg} 94%,${fg || '#18181b'});`);
+    }
+  }
+  if (fg) {
+    const baseBg = bg || (isDark ? '#121316' : '#f8f9fb');
+    lines.push(`--foreground:${fg};`);
+    lines.push(`--secondary-foreground:color-mix(in srgb,${fg} ${isDark ? 74 : 72}%,${baseBg});`);
+    lines.push(`--muted-foreground:color-mix(in srgb,${fg} ${isDark ? 56 : 54}%,${baseBg});`);
+    lines.push(`--border:color-mix(in srgb,${fg} ${isDark ? 11 : 10}%,transparent);`);
+    lines.push(`--border-strong:color-mix(in srgb,${fg} ${isDark ? 20 : 18}%,transparent);`);
+    lines.push(`--hover-bg:color-mix(in srgb,${fg} ${isDark ? 6.5 : 5}%,transparent);`);
+    lines.push(`--active-bg:color-mix(in srgb,${fg} ${isDark ? 11 : 8.5}%,transparent);`);
+    lines.push(`--quota-bar-bg:color-mix(in srgb,${fg} ${isDark ? 11 : 9}%,transparent);`);
+  }
+  if (primary) {
+    lines.push(`--primary:${primary};`);
+    lines.push(`--primary-foreground:${contrastForegroundForColor(primary)};`);
+  }
+  return lines.join('');
+}
+
+function buildAntigravityThemeCss(seeds) {
+  if (!seeds || typeof seeds !== 'object') return '';
+  const blocks = [];
+  const lightVars = buildSeedVarsBlock(seeds.light, false);
+  if (lightVars) blocks.push(`:where(:root){${lightVars}}`);
+  const darkVars = buildSeedVarsBlock(seeds.dark, true);
+  if (darkVars) {
+    blocks.push(`@media (prefers-color-scheme:dark){:where(:root[data-theme="auto"]){${darkVars}}}`);
+    blocks.push(`:where(:root[data-theme="dark"]),:where(html.dark){${darkVars}}`);
+  }
+  return blocks.join('\n');
+}
 
 function runTopLeftColorSweep(applyDomFn) {
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -817,6 +881,11 @@ function applyPowertoolsSettings({ skipSweep = false } = {}) {
     root.style.removeProperty('--font-weight');
   }
 
+  const agyThemeStyleEl = $('pt-agy-theme');
+  const nextAgyThemeCss = buildAntigravityThemeCss(state.themeSeeds);
+  const themeSeedsChanged = lastAppliedThemeSeedsKey !== null && lastAppliedThemeSeedsKey !== nextAgyThemeCss;
+  lastAppliedThemeSeedsKey = nextAgyThemeCss;
+
   const styleEl = $('pt-custom-css');
   const nextCustomCss = s.customCssEnabled ? (state.customCss || '') : '';
   const customCssChanged = lastAppliedCustomCssKey !== null && lastAppliedCustomCssKey !== nextCustomCss;
@@ -829,15 +898,18 @@ function applyPowertoolsSettings({ skipSweep = false } = {}) {
   const themeChanged = lastAppliedDark !== null && lastAppliedDark !== isDarkNow;
 
   if (skipSweep) {
+    if (agyThemeStyleEl) agyThemeStyleEl.textContent = nextAgyThemeCss;
     if (styleEl) styleEl.textContent = nextCustomCss;
     lastAppliedDark = isDarkNow;
     commitThemeDom(isDarkNow);
-  } else if (customCssChanged && !themeChanged && styleEl) {
+  } else if ((customCssChanged || themeSeedsChanged) && !themeChanged) {
     runTopLeftColorSweep(() => {
-      styleEl.textContent = nextCustomCss;
+      if (agyThemeStyleEl) agyThemeStyleEl.textContent = nextAgyThemeCss;
+      if (styleEl) styleEl.textContent = nextCustomCss;
       commitThemeDom(isDarkNow);
     });
   } else {
+    if (agyThemeStyleEl) agyThemeStyleEl.textContent = nextAgyThemeCss;
     if (styleEl) styleEl.textContent = nextCustomCss;
     applyTheme();
   }
@@ -2288,6 +2360,7 @@ function connectSse() {
       const data = JSON.parse(ev.data);
       const prevSettings = state.settings || {};
       const prevCustomCss = state.customCss || '';
+      const prevThemeSeedsKey = JSON.stringify(state.themeSeeds || null);
       const prevTheme = state.theme;
       const prevLang = lang();
       const prevDark = Boolean(
@@ -2298,6 +2371,7 @@ function connectSse() {
       state.settings = data.settings || state.settings;
       state.customCss = data.customCss || '';
       if (data.antigravityTheme) state.theme = data.antigravityTheme;
+      if ('antigravityThemeSeeds' in data) state.themeSeeds = data.antigravityThemeSeeds || null;
 
       const nextSettings = state.settings || {};
       const nextLang = lang();
@@ -2307,6 +2381,7 @@ function connectSse() {
       );
       const visualChanged =
         prevDark !== nextDark ||
+        prevThemeSeedsKey !== JSON.stringify(state.themeSeeds || null) ||
         prevLang !== nextLang ||
         (prevSettings.customCssEnabled ? prevCustomCss : '') !== (nextSettings.customCssEnabled ? state.customCss : '') ||
         prevSettings.compact !== nextSettings.compact ||
@@ -2622,6 +2697,7 @@ async function bootstrap() {
     state.settings = data.settings || {};
     state.customCss = data.customCss || '';
     if (data.antigravityTheme) state.theme = data.antigravityTheme;
+    state.themeSeeds = data.antigravityThemeSeeds || null;
     state.currencyMeta = data.currencyMeta || {};
     state.fxRates = data.fxRates || {};
     if (state.isLocal) loadLocalLanInfo();
