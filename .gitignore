@@ -2,6 +2,7 @@
 powertools-lan.config.json
 
 # Build & release artifacts (published via GitHub Releases)
+Agy-Pulse.exe
 Powertools-LAN.exe
 dist/
 desktop/WebViewHost/bin/

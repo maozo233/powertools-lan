@@ -18,6 +18,7 @@ const ICON_BELL_ON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const ICON_BELL_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
 const ICON_MINI_ENTER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>`;
 const ICON_MINI_EXIT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
+const ICON_FOCUS_AGY = `<svg viewBox="0 0 180 180" width="16" height="16" fill="none"><path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z" fill="currentColor"/></svg>`;
 
 const orbCtrl = createProgressOrbController(44);
 
@@ -619,16 +620,25 @@ function renderPinBtn() {
 }
 
 function renderMiniBtn() {
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
   const btn = $('mini-btn');
   if (btn) {
     btn.classList.toggle('active', Boolean(state.miniMode));
     btn.setAttribute('aria-pressed', state.miniMode ? 'true' : 'false');
-    btn.title = state.miniMode ? '退出小窗模式' : '切换小窗模式';
+    btn.title = state.miniMode
+      ? (isZh ? '退出小窗模式' : 'Exit mini mode')
+      : (isZh ? '切换小窗模式' : 'Mini mode');
     btn.innerHTML = ICON_MINI_ENTER;
   }
   const exitBtn = $('mini-exit-btn');
-  if (exitBtn && !exitBtn.innerHTML) {
-    exitBtn.innerHTML = ICON_MINI_EXIT;
+  if (exitBtn) {
+    if (!exitBtn.innerHTML) exitBtn.innerHTML = ICON_MINI_EXIT;
+    exitBtn.title = isZh ? '退出小窗模式' : 'Exit mini mode';
+  }
+  const focusBtn = $('mini-focus-agy-btn');
+  if (focusBtn) {
+    if (!focusBtn.innerHTML) focusBtn.innerHTML = ICON_FOCUS_AGY;
+    focusBtn.title = isZh ? '切换至 Antigravity' : 'Bring Antigravity to front';
   }
 }
 
@@ -647,14 +657,14 @@ function chooseMiniExitPosition() {
 }
 
 function updateMiniExitBtn() {
-  const btn = $('mini-exit-btn');
+  const wrap = $('mini-float-actions');
   if (!state.miniMode) {
     document.body.classList.remove('pt-mini-inactive');
   }
-  if (!btn) return;
+  if (!wrap) return;
   if (!state.miniMode) {
-    btn.classList.remove('visible');
-    btn.hidden = true;
+    wrap.classList.remove('visible');
+    wrap.hidden = true;
     return;
   }
   if (document.body.classList.contains('pt-snap-bottom')) {
@@ -668,16 +678,16 @@ function updateMiniExitBtn() {
       });
     }
     if (Number.isFinite(cardTop)) {
-      btn.style.setProperty('--mini-exit-top', `${Math.max(8, Math.round(cardTop - 40))}px`);
-      btn.style.setProperty('--mini-exit-side-top', `${Math.max(48, Math.round(cardTop))}px`);
+      wrap.style.setProperty('--mini-exit-top', `${Math.max(8, Math.round(cardTop - 40))}px`);
+      wrap.style.setProperty('--mini-exit-side-top', `${Math.max(48, Math.round(cardTop))}px`);
     }
   } else {
-    btn.style.removeProperty('--mini-exit-top');
-    btn.style.removeProperty('--mini-exit-side-top');
+    wrap.style.removeProperty('--mini-exit-top');
+    wrap.style.removeProperty('--mini-exit-side-top');
   }
-  btn.hidden = false;
-  btn.setAttribute('data-pos', chooseMiniExitPosition());
-  btn.classList.toggle('visible', Boolean(state.pointerInsideWindow));
+  wrap.hidden = false;
+  wrap.setAttribute('data-pos', chooseMiniExitPosition());
+  wrap.classList.toggle('visible', Boolean(state.pointerInsideWindow));
 }
 
 function cancelMiniAutoCollapse() {
@@ -728,6 +738,7 @@ function collapseAllMiniTabs() {
 
   const qBtn = $('tp-quota-toggle');
   const qWrap = $('tp-quota-collapse');
+  const qCount = $('tp-quota-count');
   const qPill = $('tp-quota-pill');
   const qReset = $('tp-quota-reset');
   if (qBtn) {
@@ -735,6 +746,7 @@ function collapseAllMiniTabs() {
     qBtn.setAttribute('aria-expanded', 'false');
   }
   if (qWrap) qWrap.classList.add('collapsed');
+  if (qCount) qCount.hidden = true;
   if (qPill) qPill.hidden = false;
   if (qReset) qReset.hidden = !qReset.textContent;
 
@@ -1273,6 +1285,7 @@ function renderTaskProgressCard() {
       <button id="tp-quota-toggle" class="tp-quota-bar ${state.quotaExpanded ? '' : 'collapsed'}" type="button" aria-expanded="${state.quotaExpanded ? 'true' : 'false'}">
         <span class="tp-quota-head">
           <span class="tp-title">${isEn ? 'Quota' : '额度'}</span>
+          <span id="tp-quota-count" class="tp-quota-count" ${state.quotaExpanded ? '' : 'hidden'}>${qGroups.length}</span>
           <span id="tp-quota-pill" class="tp-collapsed-pill ${quotaPillCls}" ${state.quotaExpanded ? 'hidden' : ''}>${quotaPillVal}</span>
         </span>
         <span id="tp-quota-reset" class="tp-quota-collapsed-reset" ${state.quotaExpanded || !quotaCollapsedReset ? 'hidden' : ''}>${escapeHtml(quotaCollapsedReset)}</span>
@@ -1280,29 +1293,33 @@ function renderTaskProgressCard() {
       <div id="tp-quota-collapse" class="tp-collapse-wrap ${state.quotaExpanded ? '' : 'collapsed'}">
         <div class="tp-collapse-inner tp-quota-body">
           ${qGroups.map(g => {
-            const shortName = g.key === 'gemini' ? 'Gemini' : (g.key === 'claude' ? 'Claude/GPT' : g.title);
-            const renderPillRow = (winLabel, b) => {
+            const shortName = g.key === 'gemini' ? 'Gemini' : (g.key === 'claude' ? 'Claude/GPT' : (g.key === 'argon' ? 'Argon' : g.title));
+            const renderPill = (winLabel, b) => {
               const v = b?.remainingPercent != null ? Math.round(b.remainingPercent) : 100;
               const cls = v <= 15 ? 'danger' : (v <= 35 ? 'warn' : '');
               const resetIn = b?.resetTimeMs ? formatResetIn(b.resetTimeMs, isEn) : '';
-              const resetTitle = b?.resetTimeMs ? formatResetDate(b.resetTimeMs) : '';
+              const resetTitle = b?.resetTimeMs ? `${winLabel} · ${v}% · ${resetIn || formatResetDate(b.resetTimeMs)}` : `${winLabel} · ${v}%`;
               return `
-                <div class="tp-qpill-line">
-                  <span class="tp-qpill">
-                    <span class="tp-qpill-win">${winLabel}</span>
-                    <span class="tp-qpill-val">${v}%</span>
-                    <span class="tp-qpill-bar"><span class="tp-qpill-bar-fill ${cls}" style="width:${Math.max(0, Math.min(100, v))}%"></span></span>
-                  </span>
-                  <span class="tp-qpill-reset" title="${escapeHtml(resetTitle)}">${escapeHtml(resetIn)}</span>
-                </div>
+                <span class="tp-qpill" title="${escapeHtml(resetTitle)}">
+                  <span class="tp-qpill-win">${winLabel}</span>
+                  <span class="tp-qpill-val ${cls}">${v}%</span>
+                  <span class="tp-qpill-bar"><span class="tp-qpill-bar-fill ${cls}" style="width:${Math.max(0, Math.min(100, v))}%"></span></span>
+                </span>
               `;
             };
+            const pills = [];
+            if (g.short) pills.push(renderPill('5h', g.short));
+            if (g.weekly) pills.push(renderPill('7d', g.weekly));
+            if (!pills.length && Array.isArray(g.buckets)) {
+              for (const b of g.buckets) {
+                pills.push(renderPill(b.windowLabel || b.window || '100%', b));
+              }
+            }
             return `
               <div class="tp-quota-row">
                 <span class="tp-quota-name">${escapeHtml(shortName)}</span>
-                <div class="tp-quota-stack">
-                  ${renderPillRow('5h', g.short)}
-                  ${renderPillRow('7d', g.weekly)}
+                <div class="tp-quota-pills">
+                  ${pills.join('')}
                 </div>
               </div>
             `;
@@ -1441,6 +1458,7 @@ function renderTaskProgressCard() {
     if (state.quotaExpanded) playClickSound(); else playCloseSound();
     const btn = $('tp-quota-toggle');
     const wrap = $('tp-quota-collapse');
+    const countEl = $('tp-quota-count');
     const pill = $('tp-quota-pill');
     const resetEl = $('tp-quota-reset');
     if (btn) {
@@ -1448,6 +1466,7 @@ function renderTaskProgressCard() {
       btn.setAttribute('aria-expanded', state.quotaExpanded ? 'true' : 'false');
     }
     if (wrap) wrap.classList.toggle('collapsed', !state.quotaExpanded);
+    if (countEl) countEl.hidden = !state.quotaExpanded;
     if (pill) pill.hidden = state.quotaExpanded;
     if (resetEl) resetEl.hidden = state.quotaExpanded || !resetEl.textContent;
     scheduleFitHeight(state.quotaExpanded ? 0 : 390);
@@ -2843,9 +2862,16 @@ $('mini-exit-btn')?.addEventListener('click', () => {
   playCloseSound();
   exitMiniMode();
 });
+$('mini-focus-agy-btn')?.addEventListener('click', () => {
+  playClickSound();
+  const isZh = /^zh/i.test(String(state.settings?.language || ''));
+  try {
+    window.chrome?.webview?.postMessage({ type: 'focusAntigravity', isZh });
+  } catch {}
+});
 
 // Tactile click sound: dedicated open/close controls handle their own click vs muffled "tong" sound
-const SELF_SOUND_SELECTOR = '#window-close-btn, #sidebar-open-btn, #sidebar-close-btn, #pin-btn, #mini-btn, #mini-exit-btn, #notify-btn, #tp-progress-toggle, #tp-quota-toggle, #tp-tools-toggle, #bg-tasks-toggle, .proj-header, #update-close-btn, #update-later-btn, #update-skip-btn, #update-now-btn';
+const SELF_SOUND_SELECTOR = '#window-close-btn, #sidebar-open-btn, #sidebar-close-btn, #pin-btn, #mini-btn, #mini-exit-btn, #mini-focus-agy-btn, #notify-btn, #tp-progress-toggle, #tp-quota-toggle, #tp-tools-toggle, #bg-tasks-toggle, .proj-header, #update-close-btn, #update-later-btn, #update-skip-btn, #update-now-btn';
 document.addEventListener('pointerdown', e => {
   unlockAudio();
   const btn = e.target?.closest?.('button:not([disabled]), [role="button"]');
@@ -3078,7 +3104,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
         dragCandidate = null;
       } else {
         const dist = Math.hypot(e.clientX - dragCandidate.x, e.clientY - dragCandidate.y);
-        if (dist >= DRAG_SLOP_PX) {
+        if (dist >= (dragCandidate.slop || DRAG_SLOP_PX)) {
           dragCandidate.dragged = true;
           isHostDragging = true;
           suppressClickUntil = Date.now() + 400;
@@ -3126,9 +3152,10 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
       } catch {}
       return;
     }
-    // Allow drag-after-threshold anywhere except text inputs, selects, links, and explicit no-drag controls
-    if (e.target?.closest?.('input, select, textarea, a, .lan-url-box, [data-no-drag]')) return;
-    dragCandidate = { x: e.clientX, y: e.clientY, dragged: false };
+    // Allow drag-after-threshold anywhere except text inputs, selects, links, floating action buttons, and explicit no-drag controls
+    if (e.target?.closest?.('input, select, textarea, a, .lan-url-box, .mini-float-btn, [data-no-drag]')) return;
+    const isInteractiveToggle = Boolean(e.target?.closest?.('.tp-head, .proj-header, button, [role="button"]'));
+    dragCandidate = { x: e.clientX, y: e.clientY, dragged: false, slop: isInteractiveToggle ? 9 : DRAG_SLOP_PX };
   });
 
   // Dynamic top/bottom alpha fade mask when content is clipped by a smaller window height

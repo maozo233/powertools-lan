@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $proj = Join-Path $PSScriptRoot "WebViewHost\PowertoolsLan.csproj"
 $publishDir = Join-Path $PSScriptRoot "WebViewHost\bin\Release\net10.0-windows\win-x64\publish"
-$outExe = Join-Path $root "Powertools-LAN.exe"
+$outExe = Join-Path $root "Agy-Pulse.exe"
 
 Write-Host "Publishing native WebView2 host (Release win-x64)..."
 dotnet publish $proj -c Release -r win-x64 --no-self-contained -o $publishDir | Out-Host
@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) {
   throw "dotnet publish failed with exit code $LASTEXITCODE"
 }
 
-$builtExe = Join-Path $publishDir "Powertools-LAN.exe"
+$builtExe = Join-Path $publishDir "Agy-Pulse.exe"
 if (-not (Test-Path $builtExe)) {
   throw "Published exe not found: $builtExe"
 }
@@ -51,13 +51,13 @@ if ($Sign) {
 
 if ($Package) {
   $distRoot = Join-Path $root "dist"
-  $stageDir = Join-Path $distRoot "Powertools-LAN-win-x64"
-  $zipPath = Join-Path $distRoot "Powertools-LAN-win-x64.zip"
+  $stageDir = Join-Path $distRoot "Agy-Pulse-win-x64"
+  $zipPath = Join-Path $distRoot "Agy-Pulse-win-x64.zip"
   if (Test-Path $stageDir) { Remove-Item -Path $stageDir -Recurse -Force }
   if (Test-Path $zipPath) { Remove-Item -Path $zipPath -Force }
   New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-  Copy-Item -Path $outExe -Destination (Join-Path $stageDir "Powertools-LAN.exe") -Force
+  Copy-Item -Path $outExe -Destination (Join-Path $stageDir "Agy-Pulse.exe") -Force
   Copy-Item -Path (Join-Path $root "package.json") -Destination (Join-Path $stageDir "package.json") -Force
   if (Test-Path (Join-Path $root "README.md")) {
     Copy-Item -Path (Join-Path $root "README.md") -Destination (Join-Path $stageDir "README.md") -Force
@@ -79,7 +79,7 @@ if ($Package) {
 
   $exeHash = (Get-FileHash -Path $outExe -Algorithm SHA256).Hash
   $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
-  $sumText = "$exeHash  Powertools-LAN.exe`r`n$zipHash  Powertools-LAN-win-x64.zip`r`n"
+  $sumText = "$exeHash  Agy-Pulse.exe`r`n$zipHash  Agy-Pulse-win-x64.zip`r`n"
   Set-Content -Path (Join-Path $distRoot "SHA256SUMS.txt") -Value $sumText -Encoding Ascii
 
   Write-Host "Packaged release ZIP: $zipPath ($([Math]::Round((Get-Item $zipPath).Length / 1KB, 1)) KB)"

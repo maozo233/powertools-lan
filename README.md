@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/icon.png" width="132" height="132" alt="Agy Powertools LAN" /></p>
-<h1 align="center">Agy Powertools LAN</h1>
-<p align="center">为 <strong>Agy Powertools</strong> 打造的独立、严格只读桌面悬浮看板与局域网实时监控工具。<br />Windows 10/11 原生透明 WebView2 悬浮窗 · 支持手机 / iPad 扫码直连与任务完成推送。</p>
+<p align="center"><img src="docs/assets/icon.png" width="132" height="132" alt="Agy Pulse" /></p>
+<h1 align="center">Agy Pulse</h1>
+<p align="center">为 <strong>Agy Powertools</strong> 打造的独立、严格只读桌面悬浮看板与局域网实时伴侣。<br />Windows 10/11 原生透明 WebView2 悬浮窗 · 支持手机 / iPad 扫码直连与任务完成推送。</p>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> &nbsp;·&nbsp; <a href="#交互演示">交互演示</a> &nbsp;·&nbsp; <a href="#快速启动与限制">快速启动</a></p>
 <p align="center">
   <a href="https://github.com/maozo233/powertools-lan/releases/latest"><img src="https://img.shields.io/github/v/release/maozo233/powertools-lan?label=Release&color=4285F4" alt="Release" /></a>
@@ -10,16 +10,16 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20LAN-526075" alt="Platform: Windows 10/11 | LAN" />
 </p>
 
-<p align="center"><a href="docs/assets/hero-zh.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-zh.png" width="75%" alt="Agy Powertools LAN 桌面透明悬浮看板与局域网实时监控主界面" /></picture></a></p>
+<p align="center"><a href="docs/assets/hero-zh.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-zh.png" width="75%" alt="Agy Pulse 桌面透明悬浮看板与局域网实时监控主界面" /></picture></a></p>
 
-## 为什么做 Agy Powertools LAN
+## 为什么做 Agy Pulse
 
-在 Antigravity 中并行推进多个长任务时，切屏查看进度容易打断专注，离开电脑又无法掌握任务是否结束或卡在审批。Agy Powertools LAN 在**严格只读、零侵入**的前提下，把任务进度、剩余额度与项目列表抽离成轻巧的桌面透明悬浮窗，并同步开放局域网扫码看板，让你在桌面角落或手机/iPad 上随时一眼看清状态。
+在 Antigravity 中并行推进多个长任务时，切屏查看进度容易打断专注，离开电脑又无法掌握任务是否结束或卡在审批。**Agy Pulse**（原名 `Agy Powertools LAN`）在**严格只读、零侵入**的前提下，把任务进度、剩余额度与项目列表抽离成轻巧的桌面透明悬浮窗，并同步开放局域网扫码看板，让你在桌面角落或手机/iPad 上随时一眼看清状态。
 
 > [!IMPORTANT]
 > **前置必装依赖**：本项目**严格依附于 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 实现**，本身不包含独立的数据采集或插件注入逻辑。运行前**必须先在本机安装并启用 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)**（以及 Antigravity 客户端与 Node.js `>= 20`）。
 
-**Windows 10/11 & LAN · v1.0.3 · 严格只读**　点击任一预览图可查看原图。
+**Windows 10/11 & LAN · v1.0.5 · 严格只读**　点击任一预览图可查看原图。
 
 <table>
   <tr>
@@ -70,8 +70,8 @@
 
 **方式一：下载 Release 便携包（Windows 10/11 推荐）**
 1. 确认本机已安装并启用 [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) 与 Node.js（`>= 20`）；
-2. 前往本仓库 **Releases** 下载 `Powertools-LAN-win-x64.zip` 并解压；
-3. 双击 `Powertools-LAN.exe` 启动悬浮看板（关闭窗口默认隐藏至系统托盘，右键托盘显示居中圆角「退出」菜单）。
+2. 前往本仓库 **Releases** 下载 `Agy-Pulse-win-x64.zip` 并解压；
+3. 双击 `Agy-Pulse.exe` 启动悬浮看板（关闭窗口默认隐藏至系统托盘，右键托盘显示居中圆角「退出」菜单）。
 
 **方式二：命令行启动（Windows / macOS / Linux 局域网服务）**
 
