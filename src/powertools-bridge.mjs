@@ -441,6 +441,47 @@ export async function createPowertoolsBridge(config) {
       if (b.window === 'weekly' && !g.weekly) g.weekly = b;
       else if ((b.window === '5h' || b.window === 'daily') && !g.short) g.short = b;
     }
+    // Ensure both core Antigravity quota families (Gemini & Claude/GPT) appear when quota tracking is active
+    // (quota-samples.json only persists buckets once consumption occurs; untouched families remain at 100%)
+    if (groupMap.size > 0) {
+      for (const coreKey of ['gemini', 'claude']) {
+        if (!groupMap.has(coreKey)) {
+          groupMap.set(coreKey, {
+            key: coreKey,
+            title: familyTitle(coreKey),
+            weekly: {
+              id: `${coreKey}-weekly`,
+              bucketId: `${coreKey}-weekly`,
+              groupKey: coreKey,
+              groupLabel: coreKey === 'gemini' ? 'Gemini' : 'Claude / GPT',
+              window: 'weekly',
+              windowLabel: 'Weekly',
+              remainingFraction: 1,
+              remainingPercent: 100,
+              resetTimeMs: null,
+              remainingMs: 0,
+              expired: false,
+              inferredFull: true
+            },
+            short: {
+              id: `${coreKey}-5h`,
+              bucketId: `${coreKey}-5h`,
+              groupKey: coreKey,
+              groupLabel: coreKey === 'gemini' ? 'Gemini' : 'Claude / GPT',
+              window: '5h',
+              windowLabel: '5h',
+              remainingFraction: 1,
+              remainingPercent: 100,
+              resetTimeMs: null,
+              remainingMs: 0,
+              expired: false,
+              inferredFull: true
+            },
+            buckets: []
+          });
+        }
+      }
+    }
     const groups = [...groupMap.values()].sort((a, b) => (groupOrder[a.key] ?? 9) - (groupOrder[b.key] ?? 9));
 
     return {

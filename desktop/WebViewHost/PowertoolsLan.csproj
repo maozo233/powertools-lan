@@ -3,18 +3,18 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>Powertools-LAN</AssemblyName>
+    <AssemblyName>Agy-Pulse</AssemblyName>
     <RootNamespace>PowertoolsLan</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.4</Version>
-    <AssemblyVersion>1.0.4.0</AssemblyVersion>
-    <FileVersion>1.0.4.0</FileVersion>
-    <Product>Agy Powertools LAN</Product>
-    <AssemblyTitle>Agy Powertools LAN</AssemblyTitle>
+    <Version>1.0.5</Version>
+    <AssemblyVersion>1.0.5.0</AssemblyVersion>
+    <FileVersion>1.0.5.0</FileVersion>
+    <Product>Agy Pulse</Product>
+    <AssemblyTitle>Agy Pulse</AssemblyTitle>
     <Company>maozo233</Company>
     <Authors>maozo233</Authors>
-    <Description>Standalone read-only LAN dashboard and desktop floating widget for Agy Powertools</Description>
+    <Description>Agy Pulse — Standalone read-only floating desktop widget and LAN companion for Agy Powertools</Description>
     <Copyright>Copyright (c) 2026 maozo233</Copyright>
     <NeutralLanguage>zh-CN</NeutralLanguage>
     <Nullable>disable</Nullable>

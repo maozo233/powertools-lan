@@ -194,6 +194,125 @@ namespace PowertoolsLan
             catch { }
         }
 
+        public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool BringWindowToTop(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowTextLength(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out SimpleRect lpRect);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SimpleRect { public int Left, Top, Right, Bottom; }
+
+        public static bool FocusAntigravity(out bool processRunning)
+        {
+            processRunning = false;
+            var pids = new HashSet<uint>();
+            string runningExePath = "";
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("Antigravity"))
+                {
+                    try
+                    {
+                        processRunning = true;
+                        pids.Add((uint)p.Id);
+                        if (string.IsNullOrEmpty(runningExePath))
+                        {
+                            try { runningExePath = p.MainModule?.FileName ?? ""; } catch { }
+                        }
+                    }
+                    catch { }
+                    finally { p.Dispose(); }
+                }
+            }
+            catch { }
+
+            if (!processRunning || pids.Count == 0) return false;
+
+            IntPtr visibleMatch = IntPtr.Zero;
+            EnumWindows((hWnd, _) =>
+            {
+                GetWindowThreadProcessId(hWnd, out uint pid);
+                if (!pids.Contains(pid)) return true;
+                if (!IsWindowVisible(hWnd) && !IsIconic(hWnd)) return true;
+                if (GetWindowTextLength(hWnd) <= 0) return true;
+                if (!IsIconic(hWnd) && GetWindowRect(hWnd, out var rc))
+                {
+                    if ((rc.Right - rc.Left) < 160 || (rc.Bottom - rc.Top) < 100) return true;
+                }
+                visibleMatch = hWnd;
+                return false;
+            }, IntPtr.Zero);
+
+            if (visibleMatch != IntPtr.Zero && FocusExternalWindow(visibleMatch))
+            {
+                return true;
+            }
+
+            // Antigravity is running (e.g. hidden in tray / background): trigger Electron single-instance wake-up
+            if (!string.IsNullOrEmpty(runningExePath) && File.Exists(runningExePath))
+            {
+                try
+                {
+                    AllowSetForegroundWindow(ASFW_ANY);
+                    Process.Start(new ProcessStartInfo(runningExePath) { UseShellExecute = true });
+                    return true;
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        public static bool FocusExternalWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            try
+            {
+                AllowSetForegroundWindow(ASFW_ANY);
+                if (IsIconic(hwnd))
+                    ShowWindow(hwnd, SW_RESTORE);
+                else
+                    ShowWindow(hwnd, SW_SHOW);
+
+                IntPtr fg = GetForegroundWindow();
+                uint curThread = GetCurrentThreadId();
+                uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+                uint targetThread = GetWindowThreadProcessId(hwnd, out _);
+                bool attachedFg = false;
+                bool attachedTarget = false;
+                try
+                {
+                    if (fgThread != 0 && fgThread != curThread)
+                        attachedFg = AttachThreadInput(curThread, fgThread, true);
+                    if (targetThread != 0 && targetThread != curThread && targetThread != fgThread)
+                        attachedTarget = AttachThreadInput(curThread, targetThread, true);
+                    BringWindowToTop(hwnd);
+                    SetForegroundWindow(hwnd);
+                }
+                finally
+                {
+                    if (attachedTarget) AttachThreadInput(curThread, targetThread, false);
+                    if (attachedFg) AttachThreadInput(curThread, fgThread, false);
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
@@ -286,30 +405,78 @@ namespace PowertoolsLan
             return Icon.FromHandle(bmp.GetHicon());
         }
 
-        public static Icon CreateTrayIcon(bool isLightTaskbar = false)
+        public static Icon CreateTrayIcon(bool isLightTaskbar = false, int size = 32)
         {
-            using var bmp = new Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using var bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
 
-                // Bold monochrome line-art: dark charcoal for light taskbar, crisp white for dark taskbar
-                Color stroke = isLightTaskbar ? Color.FromArgb(255, 24, 24, 27) : Color.White;
-
-                using (var outerArc = new Pen(stroke, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawArc(outerArc, 1.5f, 2.0f, 29.0f, 26.0f, 222f, 96f);
-
-                using (var innerArc = new Pen(stroke, 4.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawArc(innerArc, 7.5f, 8.2f, 17.0f, 15.5f, 222f, 96f);
-
-                using (var tri = new Pen(stroke, 4.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                float unit = size / 32.0f;
+                // Rounded tile backdrop matching Figma 12:12 Tray (White) & Tray (Black)
+                Color tileBg = isLightTaskbar ? Color.FromArgb(255, 243, 244, 246) : Color.FromArgb(255, 24, 24, 27);
+                Color tileBorder = isLightTaskbar ? Color.FromArgb(42, 24, 24, 27) : Color.FromArgb(34, 255, 255, 255);
+                using (var bgPath = new GraphicsPath())
                 {
-                    // Bold notched Antigravity triangle silhouette
-                    g.DrawLine(tri, 16.0f, 14.5f, 5.2f, 29.2f);
-                    g.DrawLine(tri, 16.0f, 14.5f, 26.8f, 29.2f);
-                    g.DrawLine(tri, 5.2f, 29.2f, 20.2f, 29.2f);
+                    float x = 1.0f * unit, y = 1.0f * unit, w = 30.0f * unit, h = 30.0f * unit, r = 8.0f * unit, d = r * 2.0f;
+                    bgPath.AddArc(x, y, d, d, 180, 90);
+                    bgPath.AddArc(x + w - d, y, d, d, 270, 90);
+                    bgPath.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+                    bgPath.AddArc(x, y + h - d, d, d, 90, 90);
+                    bgPath.CloseFigure();
+                    using (var bgBrush = new SolidBrush(tileBg))
+                        g.FillPath(bgBrush, bgPath);
+                    using (var borderPen = new Pen(tileBorder, Math.Max(1.0f, 1.0f * unit)))
+                        g.DrawPath(borderPen, bgPath);
+                }
+
+                // Exact 1:1 App Logo geometry from public/favicon.svg (256x256 -> size)
+                Color stroke = isLightTaskbar ? Color.FromArgb(255, 24, 24, 27) : Color.White;
+                float strokeW = (isLightTaskbar ? 1.85f : 1.95f) * unit;
+                float s = size / 256.0f;
+
+                static void AddQuadBezier(GraphicsPath path, float x0, float y0, float qx, float qy, float x1, float y1)
+                {
+                    float c1x = x0 + (2.0f / 3.0f) * (qx - x0);
+                    float c1y = y0 + (2.0f / 3.0f) * (qy - y0);
+                    float c2x = x1 + (2.0f / 3.0f) * (qx - x1);
+                    float c2y = y1 + (2.0f / 3.0f) * (qy - y1);
+                    path.AddBezier(x0, y0, c1x, c1y, c2x, c2y, x1, y1);
+                }
+
+                using (var pen = new Pen(stroke, strokeW) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    // 1. Top smooth gentle arch: M 66 78 Q 128 48 190 78
+                    using (var p1 = new GraphicsPath())
+                    {
+                        AddQuadBezier(p1, 66 * s, 78 * s, 128 * s, 48 * s, 190 * s, 78 * s);
+                        g.DrawPath(pen, p1);
+                    }
+
+                    // 2. Middle chevron band: M 74 120 L 116 95 Q 128 88 140 95 L 182 120
+                    using (var p2 = new GraphicsPath())
+                    {
+                        p2.AddLine(74 * s, 120 * s, 116 * s, 95 * s);
+                        AddQuadBezier(p2, 116 * s, 95 * s, 128 * s, 88 * s, 140 * s, 95 * s);
+                        p2.AddLine(140 * s, 95 * s, 182 * s, 120 * s);
+                        g.DrawPath(pen, p2);
+                    }
+
+                    // 3. Open triangle A with bottom-right notch:
+                    // M 134 202 L 88 202 Q 79 202 83 194 L 124 132 Q 128 126 132 132 L 173 194 Q 177 202 168 202 L 164 202
+                    using (var p3 = new GraphicsPath())
+                    {
+                        p3.AddLine(134 * s, 202 * s, 88 * s, 202 * s);
+                        AddQuadBezier(p3, 88 * s, 202 * s, 79 * s, 202 * s, 83 * s, 194 * s);
+                        p3.AddLine(83 * s, 194 * s, 124 * s, 132 * s);
+                        AddQuadBezier(p3, 124 * s, 132 * s, 128 * s, 126 * s, 132 * s, 132 * s);
+                        p3.AddLine(132 * s, 132 * s, 173 * s, 194 * s);
+                        AddQuadBezier(p3, 173 * s, 194 * s, 177 * s, 202 * s, 168 * s, 202 * s);
+                        p3.AddLine(168 * s, 202 * s, 164 * s, 202 * s);
+                        g.DrawPath(pen, p3);
+                    }
                 }
             }
             return Icon.FromHandle(bmp.GetHicon());
@@ -329,6 +496,8 @@ namespace PowertoolsLan
         private Rectangle? _miniCollapsedBounds;
         private bool _miniWasExpanded;
         private bool _miniDraggedWhileExpanded;
+        private bool _isDarkTheme;
+        private FloatingNoticeForm _noticeForm;
         private double _normalMinWidthCss = 420.0;
         private double _maxContentHeightCss = 720.0;
 
@@ -942,7 +1111,7 @@ namespace PowertoolsLan
         {
             _url = url;
             _projectRoot = projectRoot;
-            Text = "Antigravity · Powertools LAN";
+            Text = "Agy Pulse";
             Icon = appIcon;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -967,7 +1136,13 @@ namespace PowertoolsLan
                 if (!_hasSavedLocation) LoadWindowState();
                 SyncWebViewBounds();
             };
-            Shown += async (s, e) => await EnsureWebViewInitializedAsync();
+            Shown += async (s, e) =>
+            {
+                BringToFront();
+                Activate();
+                NativeDwm.ForceForeground(Handle, TopMost);
+                await EnsureWebViewInitializedAsync();
+            };
             LocationChanged += (s, e) => SendScreenMargins();
             SizeChanged += (s, e) =>
             {
@@ -1099,36 +1274,64 @@ namespace PowertoolsLan
         {
             if (_initialized) return;
             _initialized = true;
-            try
+            Exception lastEx = null;
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                string userDataDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "PowertoolsLAN",
-                    "WebView2");
-                Directory.CreateDirectory(userDataDir);
+                try
+                {
+                    string userDataDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "PowertoolsLAN",
+                        "WebView2");
+                    Directory.CreateDirectory(userDataDir);
 
-                var envOpts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
-                var env = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOpts);
-                await _webView.EnsureCoreWebView2Async(env);
+                    var envOpts = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+                    var env = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOpts);
+                    await _webView.EnsureCoreWebView2Async(env);
 
-                var settings = _webView.CoreWebView2.Settings;
-                settings.IsStatusBarEnabled = false;
-                settings.AreDefaultContextMenusEnabled = false;
-                settings.AreDevToolsEnabled = _devToolsEnabled;
-                settings.AreBrowserAcceleratorKeysEnabled = _devToolsEnabled;
-                settings.IsZoomControlEnabled = false;
-                settings.IsPinchZoomEnabled = false;
-                settings.IsSwipeNavigationEnabled = false;
+                    var settings = _webView.CoreWebView2.Settings;
+                    settings.IsStatusBarEnabled = false;
+                    settings.AreDefaultContextMenusEnabled = false;
+                    settings.AreDevToolsEnabled = _devToolsEnabled;
+                    settings.AreBrowserAcceleratorKeysEnabled = _devToolsEnabled;
+                    settings.IsZoomControlEnabled = false;
+                    settings.IsPinchZoomEnabled = false;
+                    settings.IsSwipeNavigationEnabled = false;
 
-                _webView.ZoomFactor = _miniMode ? 1.0 : NormalModeZoom;
-                _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
-                _webView.CoreWebView2.Navigate(_url);
+                    _webView.ZoomFactor = _miniMode ? 1.0 : NormalModeZoom;
+                    _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+
+                    int navRetries = 0;
+                    _webView.CoreWebView2.NavigationCompleted += async (s, ev) =>
+                    {
+                        if (!ev.IsSuccess && navRetries < 3)
+                        {
+                            navRetries++;
+                            await Task.Delay(600);
+                            try { _webView?.CoreWebView2?.Navigate(_url); } catch { }
+                        }
+                    };
+                    _webView.CoreWebView2.ProcessFailed += async (s, ev) =>
+                    {
+                        await Task.Delay(500);
+                        try { _webView?.CoreWebView2?.Reload(); } catch { }
+                    };
+
+                    _webView.CoreWebView2.Navigate(_url);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastEx = ex;
+                    if (attempt < 2) await Task.Delay(500);
+                }
             }
-            catch (Exception ex)
+
+            if (lastEx != null)
             {
                 MessageBox.Show(
-                    "无法初始化 WebView2 嵌入式窗口：" + ex.Message + "\n请确认系统已安装 Microsoft Edge WebView2 Runtime。",
-                    "Powertools LAN",
+                    "无法初始化 WebView2 嵌入式窗口：" + lastEx.Message + "\n请确认系统已安装 Microsoft Edge WebView2 Runtime。",
+                    "Agy Pulse",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
@@ -1203,7 +1406,26 @@ namespace PowertoolsLan
                 else if (msgType == "theme" && root.TryGetProperty("isDark", out var darkProp))
                 {
                     bool isDark = darkProp.ValueKind == JsonValueKind.True;
-                    BeginInvoke((Action)(() => ThemeChanged?.Invoke(isDark)));
+                    BeginInvoke((Action)(() =>
+                    {
+                        _isDarkTheme = isDark;
+                        ThemeChanged?.Invoke(isDark);
+                    }));
+                }
+                else if (msgType == "focusAntigravity")
+                {
+                    bool isZh = root.TryGetProperty("isZh", out var zhProp) && zhProp.ValueKind == JsonValueKind.True;
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (NativeDwm.FocusAntigravity(out _))
+                        {
+                            return;
+                        }
+                        ShowFloatingNotice(
+                            isZh ? "未找到 Antigravity 进程" : "Antigravity not found",
+                            isZh ? "请先启动 Antigravity 应用" : "Please launch Antigravity first"
+                        );
+                    }));
                 }
                 else if (msgType == "openExternalUrl" && root.TryGetProperty("url", out var urlProp))
                 {
@@ -1250,6 +1472,7 @@ namespace PowertoolsLan
                     bool miniExpanded = root.TryGetProperty("miniExpanded", out var meProp) && meProp.ValueKind == JsonValueKind.True;
                     BeginInvoke((Action)(() =>
                     {
+                        if (_isDragging) return;
                         if (maxContentH >= 140) _maxContentHeightCss = maxContentH;
                         GetVisibleCardPadding(out _, out _, out int padT, out int padB, out _);
                         double cssScale = GetEffectiveScale(_miniMode);
@@ -1330,6 +1553,7 @@ namespace PowertoolsLan
                             Point clamped = ComputeAnchoredLocation(nextX, nextY, nextW, targetH);
                             if (clamped.X != Left || clamped.Y != Top || nextW != Width || Math.Abs(Height - targetH) > 4)
                             {
+                                StopBounceTimer();
                                 SetBounds(clamped.X, clamped.Y, nextW, targetH);
                                 SendScreenMargins();
                             }
@@ -1338,6 +1562,7 @@ namespace PowertoolsLan
 
                         if (Math.Abs(Height - targetH) > 4)
                         {
+                            StopBounceTimer();
                             Point anchored = ComputeAnchoredLocation(Left, Top, Width, targetH);
                             SetBounds(anchored.X, anchored.Y, Width, targetH);
                             SendScreenMargins();
@@ -1384,7 +1609,7 @@ namespace PowertoolsLan
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Powertools-LAN/" + curVer);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Agy-Pulse/" + curVer);
                 client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                 string raw = await client.GetStringAsync("https://api.github.com/repos/maozo233/powertools-lan/releases/latest");
                 using var doc = JsonDocument.Parse(raw);
@@ -1403,7 +1628,8 @@ namespace PowertoolsLan
                     {
                         string name = a.TryGetProperty("name", out var np) ? (np.GetString() ?? "") : "";
                         string burl = a.TryGetProperty("browser_download_url", out var bp) ? (bp.GetString() ?? "") : "";
-                        if (name.EndsWith("Powertools-LAN-win-x64.zip", StringComparison.OrdinalIgnoreCase)) dlUrl = burl;
+                        if (name.EndsWith("Agy-Pulse-win-x64.zip", StringComparison.OrdinalIgnoreCase)) dlUrl = burl;
+                        else if (string.IsNullOrEmpty(dlUrl) && name.EndsWith("Powertools-LAN-win-x64.zip", StringComparison.OrdinalIgnoreCase)) dlUrl = burl;
                         else if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) shaUrl = burl;
                     }
                 }
@@ -1456,7 +1682,7 @@ namespace PowertoolsLan
                 string safeVer = new string(Array.FindAll((version ?? "latest").ToCharArray(), c => char.IsLetterOrDigit(c) || c == '.' || c == '-' || c == '_'));
                 if (string.IsNullOrEmpty(safeVer)) safeVer = "latest";
                 string workDir = Path.Combine(Path.GetTempPath(), "PowertoolsLAN-Update-" + safeVer + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
-                string zipPath = Path.Combine(workDir, "Powertools-LAN-win-x64.zip");
+                string zipPath = Path.Combine(workDir, "Agy-Pulse-win-x64.zip");
                 string extractDir = Path.Combine(workDir, "extracted");
                 Directory.CreateDirectory(workDir);
 
@@ -1498,7 +1724,8 @@ namespace PowertoolsLan
                     foreach (string rawLine in sumsText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         string line = rawLine.Trim();
-                        if (line.IndexOf("Powertools-LAN-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0)
+                        if (line.IndexOf("Agy-Pulse-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            line.IndexOf("Powertools-LAN-win-x64.zip", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
                             string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
                             if (parts.Length >= 1 && parts[0].Length == 64)
@@ -1526,17 +1753,17 @@ namespace PowertoolsLan
 
                 // Resolve root directory inside extracted zip (supports flat or single-folder zip)
                 string srcRoot = extractDir;
-                if (!File.Exists(Path.Combine(srcRoot, "Powertools-LAN.exe")))
+                if (!File.Exists(Path.Combine(srcRoot, "Agy-Pulse.exe")))
                 {
                     string[] subDirs = Directory.GetDirectories(extractDir);
-                    if (subDirs.Length == 1 && File.Exists(Path.Combine(subDirs[0], "Powertools-LAN.exe")))
+                    if (subDirs.Length == 1 && File.Exists(Path.Combine(subDirs[0], "Agy-Pulse.exe")))
                     {
                         srcRoot = subDirs[0];
                     }
                 }
-                if (!File.Exists(Path.Combine(srcRoot, "Powertools-LAN.exe")))
+                if (!File.Exists(Path.Combine(srcRoot, "Agy-Pulse.exe")))
                 {
-                    throw new Exception("Package missing Powertools-LAN.exe");
+                    throw new Exception("Package missing Agy-Pulse.exe");
                 }
 
                 string scriptPath = Path.Combine(workDir, "apply-update.ps1");
@@ -1572,13 +1799,13 @@ namespace PowertoolsLan
                     "    try { Copy-Item -Path $_.FullName -Destination $target -Force -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 200 }",
                     "  }",
                     "}",
-                    "$exe = Join-Path $dst 'Powertools-LAN.exe'",
+                    "$exe = Join-Path $dst 'Agy-Pulse.exe'",
                     "if (Test-Path $exe) {",
                     "  Unblock-File -Path $exe -ErrorAction SilentlyContinue",
-                    "  Start-Process -FilePath 'explorer.exe' -ArgumentList \"`\"$exe`\"\"",
+                    "  Start-Process -FilePath $exe -WorkingDirectory $dst",
                     "  Start-Sleep -Milliseconds 1500",
-                    "  if (-not (Get-Process -Name 'Powertools-LAN' -ErrorAction SilentlyContinue)) {",
-                    "    Start-Process -FilePath $exe -WorkingDirectory $dst",
+                    "  if (-not (Get-Process -Name 'Agy-Pulse' -ErrorAction SilentlyContinue)) {",
+                    "    Start-Process -FilePath 'explorer.exe' -ArgumentList \"`\"$exe`\"\"",
                     "  }",
                     "}",
                     "Start-Sleep -Milliseconds 600",
@@ -1603,6 +1830,186 @@ namespace PowertoolsLan
                 _isUpdating = false;
                 PostUpdateStatus("error", 0, ex.Message);
             }
+        }
+        private void ShowFloatingNotice(string title, string subtitle)
+        {
+            try
+            {
+                if (_noticeForm != null && !_noticeForm.IsDisposed)
+                {
+                    _noticeForm.Close();
+                    _noticeForm.Dispose();
+                }
+            }
+            catch { }
+
+            GetVisibleCardPadding(out int padL, out int padR, out int padT, out int padB, out _);
+            var anchorRect = new Rectangle(
+                Left + padL,
+                Top + padT,
+                Math.Max(120, Width - padL - padR),
+                Math.Max(60, Height - padT - padB)
+            );
+            _noticeForm = new FloatingNoticeForm(title, subtitle, _isDarkTheme, anchorRect);
+            _noticeForm.Show();
+        }
+    }
+
+    internal sealed class FloatingNoticeForm : Form
+    {
+        private readonly string _title;
+        private readonly string _subtitle;
+        private readonly bool _isDark;
+        private readonly System.Windows.Forms.Timer _animTimer;
+        private long _showTick;
+        private int _phase; // 0 = fade-in, 1 = hold, 2 = fade-out
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x00000080 | 0x08000000; // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+                return cp;
+            }
+        }
+
+        public FloatingNoticeForm(string title, string subtitle, bool isDark, Rectangle anchorCardRect)
+        {
+            _title = title ?? "";
+            _subtitle = subtitle ?? "";
+            _isDark = isDark;
+
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            DoubleBuffered = true;
+            StartPosition = FormStartPosition.Manual;
+            Opacity = 0.0;
+            Cursor = Cursors.Hand;
+
+            double scale = DeviceDpi / 96.0;
+            int w = (int)Math.Round(272 * scale);
+            int h = (int)Math.Round(62 * scale);
+            Size = new Size(w, h);
+
+            var wa = Screen.FromRectangle(anchorCardRect).WorkingArea;
+            int gap = (int)Math.Round(10 * scale);
+            int x = anchorCardRect.Left + (anchorCardRect.Width - w) / 2;
+            x = Math.Max(wa.Left + gap, Math.Min(wa.Right - w - gap, x));
+
+            int yBelow = anchorCardRect.Bottom + gap;
+            int yAbove = anchorCardRect.Top - h - gap;
+            int y = (yBelow + h <= wa.Bottom - gap)
+                ? yBelow
+                : (yAbove >= wa.Top + gap ? yAbove : wa.Top + gap);
+            Location = new Point(x, y);
+
+            Click += (_, __) => BeginFadeOut();
+            HandleCreated += (_, __) => NativeDwm.ApplyRoundedCorners(Handle);
+
+            _showTick = Environment.TickCount64;
+            _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
+            _animTimer.Tick += (_, __) => OnAnimTick();
+            _animTimer.Start();
+        }
+
+        private void BeginFadeOut()
+        {
+            if (_phase < 2)
+            {
+                _phase = 2;
+                _showTick = Environment.TickCount64;
+            }
+        }
+
+        private void OnAnimTick()
+        {
+            long elapsed = Environment.TickCount64 - _showTick;
+            if (_phase == 0)
+            {
+                double t = Math.Min(1.0, elapsed / 140.0);
+                Opacity = t;
+                if (t >= 1.0)
+                {
+                    _phase = 1;
+                    _showTick = Environment.TickCount64;
+                }
+            }
+            else if (_phase == 1)
+            {
+                if (elapsed >= 2300)
+                {
+                    _phase = 2;
+                    _showTick = Environment.TickCount64;
+                }
+            }
+            else
+            {
+                double t = Math.Min(1.0, elapsed / 240.0);
+                Opacity = Math.Max(0.0, 1.0 - t);
+                if (t >= 1.0)
+                {
+                    _animTimer.Stop();
+                    Close();
+                }
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            Color bg = _isDark ? Color.FromArgb(26, 28, 32) : Color.FromArgb(255, 255, 255);
+            Color border = _isDark ? Color.FromArgb(54, 58, 66) : Color.FromArgb(228, 228, 231);
+            Color fg = _isDark ? Color.FromArgb(244, 244, 245) : Color.FromArgb(24, 24, 27);
+            Color muted = _isDark ? Color.FromArgb(148, 155, 168) : Color.FromArgb(113, 113, 122);
+            Color warnBg = _isDark ? Color.FromArgb(52, 42, 18) : Color.FromArgb(254, 243, 199);
+            Color warnFg = _isDark ? Color.FromArgb(234, 179, 8) : Color.FromArgb(194, 138, 10);
+
+            using (var bgBrush = new SolidBrush(bg))
+                g.FillRectangle(bgBrush, ClientRectangle);
+            using (var pen = new Pen(border, 1f))
+                g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+
+            double scale = DeviceDpi / 96.0;
+            int iconSize = (int)Math.Round(28 * scale);
+            int padX = (int)Math.Round(14 * scale);
+            int iconY = (Height - iconSize) / 2;
+
+            using (var iconBrush = new SolidBrush(warnBg))
+                g.FillEllipse(iconBrush, padX, iconY, iconSize, iconSize);
+            using (var iconPen = new Pen(warnFg, (float)(2.1 * scale)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                float cx = padX + iconSize / 2f;
+                g.DrawLine(iconPen, cx, iconY + iconSize * 0.28f, cx, iconY + iconSize * 0.56f);
+                using var dotBrush = new SolidBrush(warnFg);
+                float dotR = (float)(1.4 * scale);
+                g.FillEllipse(dotBrush, cx - dotR, iconY + iconSize * 0.70f - dotR, dotR * 2, dotR * 2);
+            }
+
+            int textX = padX + iconSize + (int)Math.Round(10 * scale);
+            int textW = Width - textX - padX;
+            using var titleFont = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+            using var subFont = new Font("Microsoft YaHei UI", 8.2f, FontStyle.Regular);
+
+            var titleRect = new Rectangle(textX, (int)Math.Round(11 * scale), textW, (int)Math.Round(20 * scale));
+            var subRect = new Rectangle(textX, (int)Math.Round(32 * scale), textW, (int)Math.Round(18 * scale));
+            TextRenderer.DrawText(g, _title, titleFont, titleRect, fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, _subtitle, subFont, subRect, muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try { _animTimer?.Stop(); _animTimer?.Dispose(); } catch { }
+            }
+            base.Dispose(disposing);
         }
     }
 
@@ -1673,6 +2080,8 @@ namespace PowertoolsLan
         private NotifyIcon _tray;
         private Icon _trayIconLight;
         private Icon _trayIconDark;
+        private Icon _taskbarIconLight;
+        private Icon _taskbarIconDark;
         private UserPreferenceChangedEventHandler _prefChangedHandler;
         private MainForm _mainForm;
         private System.Windows.Forms.Timer _alertTimer;
@@ -1693,11 +2102,22 @@ namespace PowertoolsLan
 
         private void UpdateTrayIconForTheme()
         {
-            if (_tray == null) return;
-            Icon target = IsSystemTaskbarLight() ? _trayIconLight : _trayIconDark;
-            if (target != null && !ReferenceEquals(_tray.Icon, target))
+            bool isLight = IsSystemTaskbarLight();
+            if (_tray != null)
             {
-                _tray.Icon = target;
+                Icon targetTray = isLight ? _trayIconLight : _trayIconDark;
+                if (targetTray != null && !ReferenceEquals(_tray.Icon, targetTray))
+                {
+                    _tray.Icon = targetTray;
+                }
+            }
+            if (_mainForm != null && !_mainForm.IsDisposed)
+            {
+                Icon targetTaskbar = isLight ? _taskbarIconLight : _taskbarIconDark;
+                if (targetTaskbar != null && !ReferenceEquals(_mainForm.Icon, targetTaskbar))
+                {
+                    _mainForm.Icon = targetTaskbar;
+                }
             }
         }
 
@@ -1717,13 +2137,15 @@ namespace PowertoolsLan
             _configPath = Path.Combine(_projectRoot, "powertools-lan.config.json");
             LoadSavedConfig();
 
-            Icon appIcon = AppIcons.CreateAppIcon();
-            _trayIconLight = AppIcons.CreateTrayIcon(true);
-            _trayIconDark = AppIcons.CreateTrayIcon(false);
+            _trayIconLight = AppIcons.CreateTrayIcon(true, 32);
+            _trayIconDark = AppIcons.CreateTrayIcon(false, 32);
+            _taskbarIconLight = AppIcons.CreateTrayIcon(true, 64);
+            _taskbarIconDark = AppIcons.CreateTrayIcon(false, 64);
+            bool initialLightTaskbar = IsSystemTaskbarLight();
             _tray = new NotifyIcon
             {
-                Icon = IsSystemTaskbarLight() ? _trayIconLight : _trayIconDark,
-                Text = "Antigravity · Powertools LAN",
+                Icon = initialLightTaskbar ? _trayIconLight : _trayIconDark,
+                Text = "Agy Pulse",
                 Visible = true
             };
             _prefChangedHandler = (s, e) =>
@@ -1809,8 +2231,8 @@ namespace PowertoolsLan
 
             if (StartServer(_port, _authEnabled))
             {
-                _tray.Text = "Antigravity · Powertools LAN (:" + _port + ")";
-                _mainForm = new MainForm("http://127.0.0.1:" + _port, appIcon, _projectRoot);
+                _tray.Text = "Agy Pulse (:" + _port + ")";
+                _mainForm = new MainForm("http://127.0.0.1:" + _port, initialLightTaskbar ? _taskbarIconLight : _taskbarIconDark, _projectRoot);
                 _mainForm.ThemeChanged += isDark =>
                 {
                     menuRenderer.IsDark = isDark;
@@ -1854,13 +2276,33 @@ namespace PowertoolsLan
             return "node";
         }
 
+        private void KillStaleNodeServers()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -WindowStyle Hidden -Command \"Get-CimInstance Win32_Process -Filter \\\"Name='node.exe'\\\" | Where-Object { $_.CommandLine -like '*powertools-lan.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using var p = Process.Start(psi);
+                p?.WaitForExit(2500);
+            }
+            catch { }
+        }
+
         private bool StartServer(int port, bool authEnabled)
         {
             if (!File.Exists(_entryScript))
             {
-                MessageBox.Show("未找到 bin\\powertools-lan.mjs，请确认 Powertools-LAN.exe 位于项目根目录。", "Powertools LAN", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("未找到 bin\\powertools-lan.mjs，请确认 Agy-Pulse.exe 位于项目根目录。", "Agy Pulse", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
+
+            KillStaleNodeServers();
 
             string args = "\"" + _entryScript + "\" --port " + port + (authEnabled ? "" : " --no-auth");
             var psi = new ProcessStartInfo
@@ -1879,7 +2321,7 @@ namespace PowertoolsLan
             }
             catch (Exception ex)
             {
-                MessageBox.Show("启动 Node.js 失败：" + ex.Message + "\n请确认已安装 Node.js (>=20)。", "Powertools LAN", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("启动 Node.js 失败：" + ex.Message + "\n请确认已安装 Node.js (>=20)。", "Agy Pulse", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
 
@@ -1888,7 +2330,7 @@ namespace PowertoolsLan
             {
                 if (_nodeProc.HasExited)
                 {
-                    MessageBox.Show("局域网服务启动异常退出，请检查 Agy Powertools 插件路径或端口占用。", "Powertools LAN", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("局域网服务启动异常退出，请检查 Agy Powertools 插件路径或端口占用。", "Agy Pulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return false;
                 }
                 for (int p = port; p <= port + 5; p++)
@@ -2013,6 +2455,8 @@ namespace PowertoolsLan
             catch { }
             try { _trayIconLight?.Dispose(); } catch { }
             try { _trayIconDark?.Dispose(); } catch { }
+            try { _taskbarIconLight?.Dispose(); } catch { }
+            try { _taskbarIconDark?.Dispose(); } catch { }
             ExitThread();
         }
     }

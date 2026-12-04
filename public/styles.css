@@ -1125,50 +1125,38 @@ html[lang^="en"] .tp-title {
 
 .tp-quota-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .tp-quota-name {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--foreground);
-  padding-top: 4px;
-}
-
-.tp-quota-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.tp-qpill-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tp-qpill-reset {
-  min-width: 104px;
-  text-align: right;
-  font-size: 11.5px;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tp-quota-pills {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 78px;
+  gap: 6px;
+  flex: 0 0 auto;
 }
 
 .tp-qpill {
   position: relative;
-  min-width: 80px;
-  padding: 5px 9px 6px;
+  width: 100%;
+  padding: 5px 8px 7px;
   border-radius: 7px;
   background: var(--secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -1176,17 +1164,23 @@ html[lang^="en"] .tp-title {
 
 .tp-qpill-win { color: var(--muted-foreground); font-weight: 500; }
 .tp-qpill-val { color: var(--foreground); font-weight: 600; }
+.tp-qpill-val.warn { color: var(--warn); }
+.tp-qpill-val.danger { color: var(--danger); }
 .tp-qpill-bar {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   height: 2.5px;
-  background: transparent;
+  display: block;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 .tp-qpill-bar-fill {
+  display: block;
   height: 100%;
+  border-radius: 0 2px 2px 0;
   background: var(--quota-bar-fill);
+  transition: width 0.3s ease;
 }
 .tp-qpill-bar-fill.warn { background: var(--warn); }
 .tp-qpill-bar-fill.danger { background: var(--danger); }
@@ -2134,9 +2128,22 @@ body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card::before {
   opacity: 1;
 }
 
-.mini-exit-btn {
+.mini-float-actions {
   position: fixed;
   z-index: 140;
+  display: inline-flex;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.86);
+  transition:
+    opacity var(--dur-base) var(--ease-out-quart),
+    transform var(--dur-base) var(--ease-out-expo);
+}
+.mini-float-actions[hidden] {
+  display: none !important;
+}
+.mini-float-btn {
   width: 32px;
   height: 32px;
   border-radius: 10px;
@@ -2148,49 +2155,53 @@ body.pt-desktop-widget.pt-mini-mode.pt-mini-inactive .agy-card::before {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.86);
+  padding: 0;
   transition:
-    opacity var(--dur-base) var(--ease-out-quart),
-    transform var(--dur-base) var(--ease-out-expo),
     background var(--dur-fast) ease,
-    border-color var(--dur-fast) ease;
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out-quart);
 }
-.mini-exit-btn svg {
+.mini-float-btn svg {
   width: 15px;
   height: 15px;
   display: block;
 }
-.mini-exit-btn:hover {
+.mini-float-btn:hover {
   background: var(--card);
   border-color: var(--border-strong);
   color: var(--primary);
 }
-.mini-exit-btn:active {
+.mini-float-btn:active {
   transform: scale(0.92);
 }
-.mini-exit-btn[data-pos="top"] {
+/* Top & Bottom: horizontal pair — Antigravity focus on left, Exit mini on right */
+.mini-float-actions[data-pos="top"] {
+  flex-direction: row-reverse;
   top: var(--mini-exit-top, 8px);
   right: 48px;
   transform: translateY(6px) scale(0.88);
 }
-.mini-exit-btn[data-pos="right"] {
-  top: var(--mini-exit-side-top, 48px);
-  right: 8px;
-  transform: translateX(-6px) scale(0.88);
-}
-.mini-exit-btn[data-pos="bottom"] {
+.mini-float-actions[data-pos="bottom"] {
+  flex-direction: row-reverse;
   bottom: 8px;
   right: 48px;
   transform: translateY(-6px) scale(0.88);
 }
-.mini-exit-btn[data-pos="left"] {
+/* Right & Left: vertical stack — Exit mini on top, Antigravity focus below */
+.mini-float-actions[data-pos="right"] {
+  flex-direction: column;
+  top: var(--mini-exit-side-top, 48px);
+  right: 8px;
+  transform: translateX(-6px) scale(0.88);
+}
+.mini-float-actions[data-pos="left"] {
+  flex-direction: column;
   top: var(--mini-exit-side-top, 48px);
   left: 8px;
   transform: translateX(6px) scale(0.88);
 }
-.mini-exit-btn.visible {
+.mini-float-actions.visible {
   opacity: 1;
   pointer-events: auto;
   transform: translate(0, 0) scale(1);

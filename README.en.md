@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/icon.png" width="132" height="132" alt="Agy Powertools LAN" /></p>
-<h1 align="center">Agy Powertools LAN</h1>
-<p align="center">A standalone, strictly read-only floating desktop widget and LAN monitor for <strong>Agy Powertools</strong>.<br />Native transparent WebView2 widget for Windows 10/11 · QR-code LAN access &amp; task completion push.</p>
+<p align="center"><img src="docs/assets/icon.png" width="132" height="132" alt="Agy Pulse" /></p>
+<h1 align="center">Agy Pulse</h1>
+<p align="center">A standalone, strictly read-only floating desktop widget and LAN companion for <strong>Agy Powertools</strong>.<br />Native transparent WebView2 widget for Windows 10/11 · QR-code LAN access &amp; task completion push.</p>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> &nbsp;·&nbsp; <a href="#interactions">Interactions</a> &nbsp;·&nbsp; <a href="#quick-start--limitations">Quick Start</a></p>
 <p align="center">
   <a href="https://github.com/maozo233/powertools-lan/releases/latest"><img src="https://img.shields.io/github/v/release/maozo233/powertools-lan?label=Release&color=4285F4" alt="Release" /></a>
@@ -10,16 +10,16 @@
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20LAN-526075" alt="Platform: Windows 10/11 | LAN" />
 </p>
 
-<p align="center"><a href="docs/assets/hero-en.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-en.png" width="75%" alt="Agy Powertools LAN transparent floating desktop widget and LAN monitor overview" /></picture></a></p>
+<p align="center"><a href="docs/assets/hero-en.png"><picture><source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.png" /><img src="docs/assets/hero-en.png" width="75%" alt="Agy Pulse transparent floating desktop widget and LAN companion overview" /></picture></a></p>
 
-## Why Agy Powertools LAN?
+## Why Agy Pulse?
 
-Running multiple long-horizon tasks in Antigravity means constantly switching windows to check progress—or losing visibility entirely when stepping away from the desk. Agy Powertools LAN stays **strictly read-only and non-intrusive**, pulling live progress, quota, and project state into a lightweight transparent widget on your desktop and a QR-paired dashboard on your phone or iPad.
+Running multiple long-horizon tasks in Antigravity means constantly switching windows to check progress—or losing visibility entirely when stepping away from the desk. **Agy Pulse** (formerly `Agy Powertools LAN`) stays **strictly read-only and non-intrusive**, pulling live progress, quota, and project state into a lightweight transparent widget on your desktop and a QR-paired dashboard on your phone or iPad.
 
 > [!IMPORTANT]
 > **Required Prerequisite**: This project is **built directly on top of [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** and does not collect telemetry independently. You **must install and enable [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** (along with Antigravity and Node.js `>= 20`) on your machine first.
 
-**Windows 10/11 & LAN · v1.0.3 · Read-Only**　Select any preview to view it at full resolution.
+**Windows 10/11 & LAN · v1.0.5 · Read-Only**　Select any preview to view it at full resolution.
 
 <table>
   <tr>
@@ -70,8 +70,8 @@ The server runs on zero-dependency Node.js ESM (`node:http`, read-only `node:sql
 
 **Option 1: Portable Release (Windows 10/11 Recommended)**
 1. Install and enable [**Agy Powertools**](https://github.com/WhiteBr1ck/agy-powertools) and Node.js (`>= 20`) first;
-2. Download and extract `Powertools-LAN-win-x64.zip` from **Releases**;
-3. Launch `Powertools-LAN.exe` (closing hides to the system tray; right-clicking the tray icon opens a centered rounded Exit menu).
+2. Download and extract `Agy-Pulse-win-x64.zip` from **Releases**;
+3. Launch `Agy-Pulse.exe` (closing hides to the system tray; right-clicking the tray icon opens a centered rounded Exit menu).
 
 **Option 2: CLI (Windows / macOS / Linux LAN Server)**
 
