@@ -88,8 +88,8 @@ powershell -ExecutionPolicy Bypass -File desktop/build-exe.ps1 -Sign -Package
 ```
 
 - The native floating widget targets Windows 10/11 (WebView2 Runtime + .NET 10 Desktop Runtime); macOS and Linux users can run the Node.js LAN server directly.
-- Release binaries are signed with a local self-signed SHA-256 certificate (`CN=maozo233`); import the included `Powertools-LAN-CodeSigning.cer` to mark it trusted on personal machines.
+- Release binaries (`Agy-Pulse.exe`) are signed with a local self-signed SHA-256 certificate (`CN=maozo233`) and accompanied by `SHA256SUMS.txt` for verification.
 
 ## License & Boundaries
 
-Original code and AI-assisted contributions authored for this repository are licensed under the **MIT License**. This is an independent read-only companion with no official affiliation with Antigravity or Agy Powertools; it never writes to third-party plugin directories and stores local settings solely in `powertools-lan.config.json`.
+Original code and AI-assisted contributions authored for this repository are licensed under the **MIT License**. This is an independent read-only companion with no official affiliation with Antigravity or Agy Powertools; it never writes to third-party plugin directories and stores local settings solely in `agy-pulse.config.json`.
