@@ -532,6 +532,33 @@ namespace PowertoolsLan
             public int Bottom;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public uint flags;
+        }
+
+        private int _internalBoundsDepth;
+
+        private void SetBoundsInternal(int x, int y, int width, int height, BoundsSpecified specified = BoundsSpecified.All)
+        {
+            _internalBoundsDepth++;
+            try
+            {
+                SetBounds(x, y, width, height, specified);
+            }
+            finally
+            {
+                _internalBoundsDepth--;
+            }
+        }
+
         private enum SnapH { None, Left, Right }
         private enum SnapV { None, Top, Bottom }
 
@@ -704,7 +731,7 @@ namespace PowertoolsLan
                     h = Math.Max(MinimumSize.Height, h);
                     Point clamped = ComputeAnchoredLocation(x, y, w, h);
                     StartPosition = FormStartPosition.Manual;
-                    SetBounds(clamped.X, clamped.Y, w, h);
+                    SetBoundsInternal(clamped.X, clamped.Y, w, h);
                     _hasSavedLocation = true;
                 }
 
@@ -755,7 +782,7 @@ namespace PowertoolsLan
             {
                 return;
             }
-            if (_isDragging || _isResizing)
+            if (_isDragging || _isResizing || (_bounceTimer != null && _bounceTimer.Enabled))
             {
                 ApplyClickThrough(false);
                 return;
@@ -1006,11 +1033,11 @@ namespace PowertoolsLan
                     double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
                     int nx = (int)Math.Round(_bounceStart.X + (_bounceTarget.X - _bounceStart.X) * ease);
                     int ny = (int)Math.Round(_bounceStart.Y + (_bounceTarget.Y - _bounceStart.Y) * ease);
-                    SetBounds(nx, ny, Width, Height, BoundsSpecified.Location);
+                    SetBoundsInternal(nx, ny, Width, Height, BoundsSpecified.Location);
                     if (t >= 1.0)
                     {
                         _bounceTimer.Stop();
-                        SetBounds(_bounceTarget.X, _bounceTarget.Y, Width, Height, BoundsSpecified.Location);
+                        SetBoundsInternal(_bounceTarget.X, _bounceTarget.Y, Width, Height, BoundsSpecified.Location);
                         SendScreenMargins();
                         SaveWindowState();
                     }
@@ -1063,7 +1090,7 @@ namespace PowertoolsLan
                             if (_miniWasExpanded)
                                 _miniDraggedWhileExpanded = true;
                         }
-                        SetBounds(nx, ny, Width, Height, BoundsSpecified.Location);
+                        SetBoundsInternal(nx, ny, Width, Height, BoundsSpecified.Location);
                     }
                 };
             }
@@ -1111,7 +1138,7 @@ namespace PowertoolsLan
             if (!_miniMode && Width < minW)
             {
                 Point anchored = ComputeAnchoredLocation(Left, Top, minW, Height);
-                SetBounds(anchored.X, anchored.Y, minW, Height);
+                SetBoundsInternal(anchored.X, anchored.Y, minW, Height);
                 SendScreenMargins();
             }
         }
@@ -1215,7 +1242,7 @@ namespace PowertoolsLan
             NativeDwm.ShowWindow(Handle, NativeDwm.SW_HIDE);
             NativeDwm.SetHideFromAltTab(Handle, enable);
             try { if (_webView != null) _webView.ZoomFactor = enable ? 1.0 : NormalModeZoom; } catch { }
-            SetBounds(clamped.X, clamped.Y, nextW, nextH);
+            SetBoundsInternal(clamped.X, clamped.Y, nextW, nextH);
             SyncWebViewBounds();
             NativeDwm.EnableTransparentComposition(Handle);
             NativeDwm.ShowWindow(Handle, NativeDwm.SW_SHOW);
@@ -1301,11 +1328,35 @@ namespace PowertoolsLan
 
         protected override void WndProc(ref Message m)
         {
+            const int WM_WINDOWPOSCHANGING = 0x0046;
             const int WM_NCHITTEST = 0x0084;
             const int WM_SIZING = 0x0214;
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
+            const uint SWP_NOMOVE = 0x0002;
             const int grip = 6;
+            if (m.Msg == WM_WINDOWPOSCHANGING && _internalBoundsDepth == 0 && !_isDragging && !_isResizing && Visible && WindowState == FormWindowState.Normal)
+            {
+                try
+                {
+                    var wp = Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
+                    if ((wp.flags & SWP_NOMOVE) == 0)
+                    {
+                        var wa = Screen.FromHandle(Handle).WorkingArea;
+                        // Prevent Windows shell / top status-bar apps from pushing our transparent top perimeter down below WorkingArea.Top
+                        if ((_snapV == SnapV.Top || Top < wa.Top) && wp.y > Top && wp.y <= wa.Top + 96)
+                        {
+                            wp.y = Top;
+                            if (_snapH == SnapH.Left || _snapH == SnapH.Right)
+                            {
+                                wp.x = Left;
+                            }
+                            Marshal.StructureToPtr(wp, m.LParam, true);
+                        }
+                    }
+                }
+                catch { }
+            }
             if (m.Msg == WM_ENTERSIZEMOVE)
             {
                 _isResizing = true;
@@ -1724,7 +1775,7 @@ namespace PowertoolsLan
                             if (clamped.X != Left || clamped.Y != Top || nextW != Width || Math.Abs(Height - targetH) > 4)
                             {
                                 StopBounceTimer();
-                                SetBounds(clamped.X, clamped.Y, nextW, targetH);
+                                SetBoundsInternal(clamped.X, clamped.Y, nextW, targetH);
                                 SendScreenMargins();
                             }
                             return;
@@ -1734,7 +1785,7 @@ namespace PowertoolsLan
                         {
                             StopBounceTimer();
                             Point anchored = ComputeAnchoredLocation(Left, Top, Width, targetH);
-                            SetBounds(anchored.X, anchored.Y, Width, targetH);
+                            SetBoundsInternal(anchored.X, anchored.Y, Width, targetH);
                             SendScreenMargins();
                         }
                     }));
