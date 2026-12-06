@@ -326,13 +326,41 @@ namespace PowertoolsLan
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
         private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_APPWINDOW = 0x00040000;
+        private const int WS_EX_LAYERED = 0x00080000;
+        private const uint LWA_ALPHA = 0x00000002;
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_FRAMECHANGED = 0x0020;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
+
+        public static void SetClickThrough(IntPtr hwnd, bool enable)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            try
+            {
+                int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+                bool hadLayered = (ex & WS_EX_LAYERED) != 0;
+                int next = enable
+                    ? (ex | WS_EX_LAYERED | WS_EX_TRANSPARENT)
+                    : (ex & ~WS_EX_TRANSPARENT);
+                if (next != ex)
+                {
+                    SetWindowLong(hwnd, GWL_EXSTYLE, next);
+                    if (enable && !hadLayered)
+                    {
+                        SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+                    }
+                }
+            }
+            catch { }
+        }
 
         public static void SetHideFromAltTab(IntPtr hwnd, bool hide)
         {
@@ -688,13 +716,92 @@ namespace PowertoolsLan
         // Custom host drag & smooth edge snap/bounce
         private System.Windows.Forms.Timer _dragTimer;
         private System.Windows.Forms.Timer _bounceTimer;
+        private System.Windows.Forms.Timer _hitTestTimer;
         private Point _dragStartCursor;
         private Point _dragStartWin;
         private bool _isDragging;
+        private bool _isResizing;
+        private bool _isClickThrough;
+        private readonly object _hitRectsLock = new object();
+        private List<RectangleF> _hitRectsCss = new List<RectangleF>();
         private Point _bounceStart;
         private Point _bounceTarget;
         private long _bounceStartTick;
         private const int BounceDurationMs = 190;
+
+        private void EnsureHitTestTimer()
+        {
+            if (_hitTestTimer != null) return;
+            _hitTestTimer = new System.Windows.Forms.Timer { Interval = 16 };
+            _hitTestTimer.Tick += (s, e) => UpdateClickThroughFromCursor();
+            _hitTestTimer.Start();
+        }
+
+        private void ApplyClickThrough(bool enable)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            if (_isClickThrough == enable) return;
+            _isClickThrough = enable;
+            NativeDwm.SetClickThrough(Handle, enable);
+            if (enable)
+            {
+                PostWebMessage("{\"type\":\"pointerOutside\"}");
+            }
+        }
+
+        private void UpdateClickThroughFromCursor()
+        {
+            if (IsDisposed || !IsHandleCreated || !Visible || WindowState == FormWindowState.Minimized)
+            {
+                return;
+            }
+            if (_isDragging || _isResizing)
+            {
+                ApplyClickThrough(false);
+                return;
+            }
+            List<RectangleF> rects;
+            lock (_hitRectsLock)
+            {
+                if (_hitRectsCss.Count == 0)
+                {
+                    ApplyClickThrough(false);
+                    return;
+                }
+                rects = _hitRectsCss;
+            }
+
+            Point cur = Cursor.Position;
+            if (!Bounds.Contains(cur))
+            {
+                ApplyClickThrough(true);
+                return;
+            }
+
+            if (_webView == null || _webView.IsDisposed || !_webView.IsHandleCreated)
+            {
+                ApplyClickThrough(false);
+                return;
+            }
+
+            Point wvOrigin = _webView.PointToScreen(Point.Empty);
+            double cssScale = GetEffectiveScale(_miniMode);
+            bool hit = false;
+            for (int i = 0; i < rects.Count; i++)
+            {
+                var r = rects[i];
+                int sl = wvOrigin.X + (int)Math.Floor(r.Left * cssScale);
+                int st = wvOrigin.Y + (int)Math.Floor(r.Top * cssScale);
+                int sr = wvOrigin.X + (int)Math.Ceiling(r.Right * cssScale);
+                int sb = wvOrigin.Y + (int)Math.Ceiling(r.Bottom * cssScale);
+                if (cur.X >= sl && cur.X <= sr && cur.Y >= st && cur.Y <= sb)
+                {
+                    hit = true;
+                    break;
+                }
+            }
+            ApplyClickThrough(!hit);
+        }
 
         public event Action<bool> TopMostChanged;
         public event Action<bool> ThemeChanged;
@@ -915,6 +1022,7 @@ namespace PowertoolsLan
         private void StartCustomDrag()
         {
             StopBounceTimer();
+            ApplyClickThrough(false);
             if ((NativeDwm.GetAsyncKeyState(NativeDwm.VK_LBUTTON) & 0x8000) == 0)
             {
                 PostWebMessage("{\"type\":\"dragEnd\"}");
@@ -1016,6 +1124,8 @@ namespace PowertoolsLan
                 return;
             }
             StopBounceTimer();
+            lock (_hitRectsLock) { _hitRectsCss = new List<RectangleF>(); }
+            ApplyClickThrough(false);
             double scale = DeviceDpi / 96.0;
             var wa = Screen.FromHandle(Handle).WorkingArea;
 
@@ -1150,6 +1260,15 @@ namespace PowertoolsLan
                 UpdateMinimumWidth();
                 if (!_hasSavedLocation) LoadWindowState();
                 SyncWebViewBounds();
+                EnsureHitTestTimer();
+            };
+            VisibleChanged += (s, e) =>
+            {
+                if (_hitTestTimer != null)
+                {
+                    if (Visible) _hitTestTimer.Start();
+                    else _hitTestTimer.Stop();
+                }
             };
             Shown += async (s, e) =>
             {
@@ -1184,8 +1303,16 @@ namespace PowertoolsLan
         {
             const int WM_NCHITTEST = 0x0084;
             const int WM_SIZING = 0x0214;
+            const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
             const int grip = 6;
+            if (m.Msg == WM_ENTERSIZEMOVE)
+            {
+                _isResizing = true;
+                ApplyClickThrough(false);
+                base.WndProc(ref m);
+                return;
+            }
             if (m.Msg == WM_SIZING)
             {
                 base.WndProc(ref m);
@@ -1215,6 +1342,7 @@ namespace PowertoolsLan
             }
             if (m.Msg == WM_EXITSIZEMOVE)
             {
+                _isResizing = false;
                 base.WndProc(ref m);
                 SyncWebViewBounds();
                 SaveWindowState();
@@ -1266,6 +1394,7 @@ namespace PowertoolsLan
 
         public void ShowAndFocus()
         {
+            ApplyClickThrough(false);
             bool wasHidden = !Visible || WindowState == FormWindowState.Minimized || NativeDwm.IsIconic(Handle);
             if (!Visible)
             {
@@ -1474,11 +1603,37 @@ namespace PowertoolsLan
                     {
                         BeginInvoke((Action)(() =>
                         {
+                            _isResizing = true;
+                            ApplyClickThrough(false);
                             if (maxContentH >= 140) _maxContentHeightCss = maxContentH;
                             NativeDwm.ReleaseCapture();
                             NativeDwm.SendMessage(Handle, NativeDwm.WM_NCLBUTTONDOWN, ht, 0);
+                            _isResizing = false;
                         }));
                     }
+                }
+                else if (msgType == "hitRects" && root.TryGetProperty("rects", out var rectsProp) && rectsProp.ValueKind == JsonValueKind.Array)
+                {
+                    var list = new List<RectangleF>();
+                    foreach (var item in rectsProp.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.Array && item.GetArrayLength() >= 4)
+                        {
+                            float l = (float)item[0].GetDouble();
+                            float t = (float)item[1].GetDouble();
+                            float r = (float)item[2].GetDouble();
+                            float b = (float)item[3].GetDouble();
+                            if (r > l && b > t)
+                            {
+                                list.Add(RectangleF.FromLTRB(l, t, r, b));
+                            }
+                        }
+                    }
+                    lock (_hitRectsLock)
+                    {
+                        _hitRectsCss = list;
+                    }
+                    BeginInvoke((Action)(() => UpdateClickThroughFromCursor()));
                 }
                 else if (msgType == "fitHeight" && root.TryGetProperty("height", out var hProp))
                 {

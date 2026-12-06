@@ -732,6 +732,7 @@ function updateMiniExitBtn() {
   wrap.hidden = false;
   wrap.setAttribute('data-pos', chooseMiniExitPosition());
   wrap.classList.toggle('visible', Boolean(state.pointerInsideWindow));
+  scheduleReportHitRects();
 }
 
 function cancelMiniAutoCollapse() {
@@ -857,6 +858,7 @@ function runModeMorphTransition(toMini, commitFn) {
         modeMorphCleanTimer = setTimeout(() => {
           shell.classList.remove('pt-morph-entering');
           modeMorphBusy = false;
+          scheduleReportHitRects(true);
         }, 340);
       });
     }, 50);
@@ -2009,6 +2011,165 @@ function renderLanView() {
 
 let fitHeightTimer = null;
 let lastFitHeight = 0;
+let hitRectsRaf = 0;
+let lastHitRectsKey = '';
+
+function collectInteractiveHitRects() {
+  if (!window.chrome?.webview) return [];
+  const vw = window.innerWidth || 0;
+  const vh = window.innerHeight || 0;
+  if (vw <= 0 || vh <= 0) return [];
+
+  // Full-screen modal backdrop takes all input while open
+  const pairModal = $('pair-modal');
+  if (pairModal && !pairModal.hidden) {
+    return [[0, 0, vw, vh]];
+  }
+
+  const colRects = [];
+  const pushClipped = (r, clip) => {
+    if (!r || r.width < 2 || r.height < 2) return;
+    let l = r.left;
+    let t = r.top;
+    let ri = r.right;
+    let b = r.bottom;
+    if (clip) {
+      l = Math.max(l, clip.left);
+      t = Math.max(t, clip.top);
+      ri = Math.min(ri, clip.right);
+      b = Math.min(b, clip.bottom);
+    }
+    l = Math.max(0, l);
+    t = Math.max(0, t);
+    ri = Math.min(vw, ri);
+    b = Math.min(vh, b);
+    if (ri - l >= 2 && b - t >= 2) {
+      colRects.push({ l, t, r: ri, b });
+    }
+  };
+
+  if (!state.miniMode) {
+    const tb = document.querySelector('.topbar');
+    if (tb && tb.offsetParent !== null) {
+      pushClipped(tb.getBoundingClientRect(), null);
+    }
+  }
+
+  const ts = $('toast-stack');
+  if (ts) {
+    ts.querySelectorAll('.toast-slot.visible .toast-item').forEach(node => {
+      pushClipped(node.getBoundingClientRect(), null);
+    });
+  }
+
+  const sb = $('sidebar');
+  if (sb && sb.classList.contains('open')) {
+    pushClipped(sb.getBoundingClientRect(), null);
+  } else {
+    const sc = $('content-scroll');
+    const scRect = sc ? sc.getBoundingClientRect() : null;
+    const activeSec = state.view === 'overview' ? $('view-overview') : $('view-progress');
+    if (activeSec && !activeSec.hidden && !sc?.classList.contains('pt-panel-vanished')) {
+      activeSec.querySelectorAll('.agy-card, .kpi-card, .overview-toolbar').forEach(node => {
+        if (node.hidden || node.offsetParent === null) return;
+        pushClipped(node.getBoundingClientRect(), scRect);
+      });
+    }
+  }
+
+  const out = [];
+  const padX = state.miniMode ? 4 : 5;
+  const padY = state.miniMode ? 0 : 5;
+
+  colRects.sort((a, b) => a.t - b.t);
+  let colL = Infinity;
+  let colR = -Infinity;
+  let colT = Infinity;
+  let colB = -Infinity;
+
+  for (let i = 0; i < colRects.length; i++) {
+    const c = colRects[i];
+    colL = Math.min(colL, c.l);
+    colR = Math.max(colR, c.r);
+    colT = Math.min(colT, c.t);
+    colB = Math.max(colB, c.b);
+    out.push([
+      Math.max(0, Math.round(c.l - padX)),
+      Math.max(0, Math.round(c.t - padY)),
+      Math.min(vw, Math.round(c.r + padX)),
+      Math.min(vh, Math.round(c.b + padY))
+    ]);
+    // Bridge narrow vertical gap between stacked cards so hover never flickers while moving between cards
+    if (i > 0) {
+      const prev = colRects[i - 1];
+      if (c.t > prev.b && c.t - prev.b <= 18) {
+        out.push([
+          Math.max(0, Math.round(Math.min(prev.l, c.l))),
+          Math.max(0, Math.round(prev.b)),
+          Math.min(vw, Math.round(Math.max(prev.r, c.r))),
+          Math.min(vh, Math.round(c.t))
+        ]);
+      }
+    }
+  }
+
+  // Floating action buttons: interactive ONLY while visible on hover (+ tight hover bridge to card)
+  // Measure wrapper container directly so the full button group is immediately clickable even mid-cascade animation
+  const wrap = $('mini-float-actions');
+  if (wrap && !wrap.hidden && wrap.classList.contains('visible')) {
+    const wr = wrap.getBoundingClientRect();
+    if (wr.width >= 2 && wr.height >= 2) {
+      const fl = wr.left;
+      const ft = wr.top;
+      const fr = wr.right;
+      const fb = wr.bottom;
+      out.push([
+        Math.max(0, Math.round(fl - 2)),
+        Math.max(0, Math.round(ft - 2)),
+        Math.min(vw, Math.round(fr + 2)),
+        Math.min(vh, Math.round(fb + 2))
+      ]);
+      if (Number.isFinite(colL)) {
+        const pos = wrap.getAttribute('data-pos') || 'right';
+        if (pos === 'right' && fl > colR - 2) {
+          out.push([Math.round(colR - 2), Math.round(ft - 2), Math.round(fl + 2), Math.round(fb + 2)]);
+        } else if (pos === 'left' && fr < colL + 2) {
+          out.push([Math.round(fr - 2), Math.round(ft - 2), Math.round(colL + 2), Math.round(fb + 2)]);
+        } else if (pos === 'top' && fb < colT + 2) {
+          out.push([Math.round(fl - 2), Math.round(fb - 2), Math.round(fr + 2), Math.round(colT + 2)]);
+        } else if (pos === 'bottom' && ft > colB - 2) {
+          out.push([Math.round(fl - 2), Math.round(colB - 2), Math.round(fr + 2), Math.round(ft + 2)]);
+        }
+      }
+    }
+  }
+
+  const cornerToast = $('corner-toast');
+  if (cornerToast && cornerToast.classList.contains('visible')) {
+    const r = cornerToast.getBoundingClientRect();
+    if (r.width >= 2 && r.height >= 2) {
+      out.push([Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]);
+    }
+  }
+
+  return out;
+}
+
+function scheduleReportHitRects(force = false) {
+  if (!window.chrome?.webview) return;
+  if (force) lastHitRectsKey = '';
+  if (hitRectsRaf) return;
+  hitRectsRaf = requestAnimationFrame(() => {
+    hitRectsRaf = 0;
+    const rects = collectInteractiveHitRects();
+    const key = rects.map(r => r.join(',')).join(';');
+    if (key === lastHitRectsKey) return;
+    lastHitRectsKey = key;
+    try {
+      window.chrome.webview.postMessage({ type: 'hitRects', rects });
+    } catch {}
+  });
+}
 let userManualHeightCap = null;
 let manualResizeActive = false;
 let manualResizeEndTimer = null;
@@ -2150,7 +2311,11 @@ function scheduleFitHeight(delayMs = 30, { forceAuto = false } = {}) {
   }
   const remainingHold = Math.max(0, holdShrinkUntil - Date.now());
   const effectiveDelay = Math.max(delayMs, remainingHold);
-  fitHeightTimer = setTimeout(runFit, effectiveDelay);
+  fitHeightTimer = setTimeout(() => {
+    runFit();
+    scheduleReportHitRects();
+  }, effectiveDelay);
+  scheduleReportHitRects();
 }
 
 let topbarFlipAnim = null;
@@ -2252,6 +2417,7 @@ function setView(viewName) {
       }
     } else {
       scheduleFitHeight(0);
+      scheduleReportHitRects(true);
     }
   }, 240);
 }
@@ -3063,6 +3229,10 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     } else if (msg.type === 'snapEdge') {
       document.body.classList.toggle('pt-snap-bottom', msg.v === 'bottom');
       syncSnapBottomCapCss();
+      scheduleReportHitRects();
+    } else if (msg.type === 'pointerOutside') {
+      document.body.style.cursor = '';
+      onPointerAbsent();
     } else if (msg.type === 'resizeEnd') {
       clearTimeout(manualResizeEndTimer);
       if (manualResizeActive && Number.isFinite(Number(msg.height)) && Number(msg.height) >= 160) {
@@ -3073,6 +3243,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
       updateScrollFadeMasks();
       // Immediately trim any excess transparent height if window is taller than real visible content
       scheduleFitHeight(0);
+      scheduleReportHitRects(true);
     } else if (msg.type === 'dragEnd') {
       isHostDragging = false;
       suppressClickUntil = Date.now() + 260;
@@ -3097,6 +3268,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
         if (!state.pointerInsideWindow) scheduleMiniAutoCollapse();
       }
       scheduleFitHeight(0);
+      scheduleReportHitRects(true);
     }
   });
   try {
@@ -3290,6 +3462,7 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
   $('content-scroll')?.addEventListener('scroll', updateScrollFadeMasks, { passive: true });
   window.addEventListener('resize', () => {
     updateScrollFadeMasks();
+    scheduleReportHitRects();
     if (manualResizeActive && !document.body.classList.contains('pt-snap-bottom')) {
       clearTimeout(manualResizeEndTimer);
       userManualHeightCap = window.innerHeight;
@@ -3305,7 +3478,10 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     const ro = new ResizeObserver(() => {
       scheduleFitHeight(80);
       updateScrollFadeMasks();
-      if (window.chrome?.webview) updateMiniExitBtn();
+      if (window.chrome?.webview) {
+        updateMiniExitBtn();
+        scheduleReportHitRects();
+      }
     });
     const vp = $('view-progress');
     const vo = $('view-overview');
@@ -3316,7 +3492,12 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     if (ts) ro.observe(ts);
     if (sl) ro.observe(sl);
   }
-  requestAnimationFrame(updateScrollFadeMasks);
+  requestAnimationFrame(() => {
+    updateScrollFadeMasks();
+    scheduleReportHitRects();
+  });
+  document.querySelector('.app-shell')?.addEventListener('transitionend', () => scheduleReportHitRects(), true);
+  document.querySelector('.app-shell')?.addEventListener('animationend', () => scheduleReportHitRects(), true);
 }
 
 window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', () => {
