@@ -534,17 +534,24 @@ export async function createPowertoolsBridge(config) {
     }
   }
 
+  function safeWalStamp(walPath) {
+    if (typeof databaseMod.walFileStamp === 'function') {
+      return databaseMod.walFileStamp(walPath);
+    }
+    return safeStatStamp(walPath);
+  }
+
   function sessionFilesStamp(conversationId) {
     const brainDir = join(resolvedAppDataDir, 'brain', conversationId);
     const transcript = join(brainDir, '.system_generated', 'logs', 'transcript.jsonl');
     const taskMd = join(brainDir, 'task.md');
     const dbPath = join(resolvedAppDataDir, 'conversations', `${conversationId}.db`);
-    const walPath = `${dbPath}-wal`;
+    const walStamp = safeWalStamp(`${dbPath}-wal`);
     return [
       safeStatStamp(transcript),
       safeStatStamp(taskMd),
       safeStatStamp(dbPath),
-      safeStatStamp(walPath)
+      walStamp === null ? `err:${Date.now()}` : walStamp
     ].join('|');
   }
 
@@ -659,9 +666,11 @@ export async function createPowertoolsBridge(config) {
       }
     }
 
-    const phaseAnchorMs = Number.isFinite(data?.progress?.phaseElapsedMs)
-      ? now - data.progress.phaseElapsedMs
-      : now;
+    const phaseAnchorMs = Number.isFinite(data?.progress?.phaseStartedAtMs)
+      ? data.progress.phaseStartedAtMs
+      : (Number.isFinite(data?.progress?.phaseElapsedMs)
+          ? now - data.progress.phaseElapsedMs
+          : now);
 
     sessionCache.set(conversationId, { stamp, data, phaseAnchorMs, parsedAtMs: now });
     if (sessionCache.size > 40) {
@@ -1003,21 +1012,25 @@ export async function createPowertoolsBridge(config) {
         const dbPath = join(convDir, file);
         const id = file.slice(0, -3);
         const mainStamp = safeStatStamp(dbPath);
-        const walStamp = safeStatStamp(`${dbPath}-wal`);
-        const stamp = `${mainStamp}|${walStamp}`;
+        const walStamp = safeWalStamp(`${dbPath}-wal`);
+        const stamp = walStamp === null ? null : `${mainStamp}|${walStamp}`;
 
         let cached = dbEventsMemCache.get(dbPath);
-        if (!cached || cached.stamp !== stamp) {
-          const db = databaseMod.readDatabase(dataDir, id, { force: true });
+        let events = cached?.events;
+        if (stamp === null || !cached || cached.stamp !== stamp) {
+          const db = databaseMod.readDatabase(dataDir, id, { force: true, walStamp });
           if (db) {
-            cached = { stamp, events: analyticsMod.requestEvents(db, id) };
-            dbEventsMemCache.set(dbPath, cached);
-          } else if (!cached) {
+            events = analyticsMod.requestEvents(db, id);
+            if (stamp !== null) {
+              cached = { stamp, events };
+              dbEventsMemCache.set(dbPath, cached);
+            }
+          } else if (!events) {
             continue;
           }
         }
         parsedConversations.add(id);
-        for (const ev of cached.events) {
+        for (const ev of events) {
           if (!unique.has(ev.id)) unique.set(ev.id, ev);
         }
       }

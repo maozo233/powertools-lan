@@ -452,10 +452,20 @@ function trackSessionTransitions(sessions, allowAlert = true) {
   return { started, finished };
 }
 
+function getVisibleQuotaGroups() {
+  const groups = state.quota?.groups || [];
+  if (state.settings?.hideClaudeQuota) {
+    return groups.filter(g => g?.key !== 'claude');
+  }
+  return groups;
+}
+
 function computeQuotaTone() {
+  const hideClaude = Boolean(state.settings?.hideClaudeQuota);
   const buckets = state.quota?.buckets || [];
   let minPct = 100;
   for (const b of buckets) {
+    if (hideClaude && b?.groupKey === 'claude') continue;
     if (Number.isFinite(b?.remainingPercent)) {
       minPct = Math.min(minPct, b.remainingPercent);
     }
@@ -1352,7 +1362,7 @@ function renderTaskProgressCard() {
   ` : '';
 
   // Compact Quota section inside card footer (1:1 Powertools collapsed pill style)
-  const qGroups = showOverviewQuota ? (state.quota?.groups || []) : [];
+  const qGroups = showOverviewQuota ? getVisibleQuotaGroups() : [];
   let minWeeklyPct = null;
   let minWeeklyBucket = null;
   for (const g of qGroups) {
@@ -1579,7 +1589,13 @@ function renderTaskProgressCard() {
 function renderQuotaCards() {
   const wrap = $('quota-cards-wrap');
   if (!wrap) return;
-  const groups = state.quota?.groups || [];
+  if (state.settings?.overviewQuota === false) {
+    wrap.hidden = true;
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.hidden = false;
+  const groups = getVisibleQuotaGroups();
   const isEn = lang() === 'en';
 
   if (!groups.length) {
@@ -2501,7 +2517,19 @@ function connectSse() {
         prevSettings.tokenUnit !== nextSettings.tokenUnit ||
         prevSettings.sidebarRunningBeamPalette !== nextSettings.sidebarRunningBeamPalette ||
         prevSettings.sidebarRunningBeamStyle !== nextSettings.sidebarRunningBeamStyle ||
-        prevSettings.composerWorkingBeamPalette !== nextSettings.composerWorkingBeamPalette;
+        prevSettings.composerWorkingBeamPalette !== nextSettings.composerWorkingBeamPalette ||
+        prevSettings.hideClaudeQuota !== nextSettings.hideClaudeQuota ||
+        prevSettings.overviewQuota !== nextSettings.overviewQuota ||
+        prevSettings.progressOrb !== nextSettings.progressOrb ||
+        prevSettings.toolDetails !== nextSettings.toolDetails ||
+        prevSettings.timing !== nextSettings.timing;
+
+      const nextDefaultRange = nextSettings.overviewRange || 'weeklyQuota';
+      const prevDefaultRange = prevSettings.overviewRange || 'weeklyQuota';
+      if (nextDefaultRange !== prevDefaultRange && (!state.overviewRange || state.overviewRange === prevDefaultRange)) {
+        state.overviewRange = nextDefaultRange;
+        selectOverviewRange(nextDefaultRange);
+      }
 
       const commitAll = () => {
         applyPowertoolsSettings({ skipSweep: true });
@@ -2511,6 +2539,7 @@ function connectSse() {
         renderQuotaCards();
         renderOverviewView();
         if (state.isLocal && state.localInfo) renderLanView();
+        scheduleFitHeight();
       };
 
       if (visualChanged) {
