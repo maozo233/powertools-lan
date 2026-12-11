@@ -714,6 +714,15 @@ html.pt-color-transition *::after {
   white-space: nowrap;
 }
 
+.tp-collapsed-quota-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tp-collapsed-quota-pills[hidden] {
+  display: none !important;
+}
 .tp-collapsed-pill {
   display: inline-flex;
   align-items: center;
@@ -890,6 +899,18 @@ html[lang^="en"] .tp-title {
   color: var(--foreground);
   font-weight: 600;
 }
+.tp-step-row.running.paused {
+  background: transparent;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.tp-step-row.failed .tp-step-icon {
+  color: var(--danger);
+}
+.tp-step-row.skipped {
+  color: var(--muted-foreground);
+  opacity: 0.72;
+}
 .tp-step-row.pending {
   color: color-mix(in srgb, var(--foreground) 72%, var(--muted-foreground));
 }
@@ -907,7 +928,7 @@ html[lang^="en"] .tp-title {
   height: 15px;
   display: block;
 }
-.tp-step-row.running .tp-step-icon svg {
+.tp-step-row.running:not(.paused) .tp-step-icon svg {
   animation: ptSpin 1.1s linear infinite;
 }
 
@@ -2041,24 +2062,27 @@ body.pt-desktop-widget.pt-mini-mode {
   --pad-card: 8px 12px;
   --gap-grid: 6px;
   --radius-card: 10px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-title {
   font-size: 12px;
   line-height: 1;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-count-badge {
-  font-size: 10.5px;
+  font-size: 10px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   line-height: 1;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-collapsed-pill {
-  font-size: 10.5px;
+  font-size: 10px;
   height: 18px;
   padding: 0 7px;
   line-height: 1;
+}
+body.pt-desktop-widget.pt-mini-mode .tp-head-elapsed {
+  font-size: 11px;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-session-tag,
 body.pt-desktop-widget.pt-mini-mode .tp-quota-collapsed-reset,
@@ -2067,7 +2091,7 @@ body.pt-desktop-widget.pt-mini-mode .tp-qpill-reset {
   line-height: 1;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-phase-text {
-  font-size: 14px;
+  font-size: 13px;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-pct-text,
 body.pt-desktop-widget.pt-mini-mode .tp-step-row,
@@ -2075,21 +2099,30 @@ body.pt-desktop-widget.pt-mini-mode .tp-foot,
 body.pt-desktop-widget.pt-mini-mode .tp-tools-toggle,
 body.pt-desktop-widget.pt-mini-mode .tp-tl-row,
 body.pt-desktop-widget.pt-mini-mode .bg-task-title {
-  font-size: 12px;
+  font-size: 11.5px;
 }
 body.pt-desktop-widget.pt-mini-mode .tp-tl-dur,
 body.pt-desktop-widget.pt-mini-mode .bg-task-right {
-  font-size: 11.5px;
-}
-body.pt-desktop-widget.pt-mini-mode .tp-quota-pills {
-  grid-auto-columns: 64px;
-}
-body.pt-desktop-widget.pt-mini-mode .bg-task-sub,
-body.pt-desktop-widget.pt-mini-mode .tp-qpill {
   font-size: 10.5px;
 }
+body.pt-desktop-widget.pt-mini-mode .tp-quota-row {
+  gap: 8px;
+}
+body.pt-desktop-widget.pt-mini-mode .tp-quota-pills {
+  grid-auto-columns: 60px;
+  gap: 5px;
+}
+body.pt-desktop-widget.pt-mini-mode .bg-task-sub {
+  font-size: 10px;
+}
+body.pt-desktop-widget.pt-mini-mode .tp-qpill {
+  min-width: 0;
+  padding: 3px 6px 5.5px;
+  gap: 4px;
+  font-size: 10px;
+}
 body.pt-desktop-widget.pt-mini-mode .tp-quota-name {
-  font-size: 12.5px;
+  font-size: 12px;
 }
 body.pt-desktop-widget.pt-mini-mode #card-task-progress > .tp-head {
   margin-bottom: 8px;
@@ -2135,7 +2168,7 @@ body.pt-desktop-widget.pt-mini-mode .toast-item {
   border-radius: 10px;
 }
 body.pt-desktop-widget.pt-mini-mode .toast-body {
-  font-size: 11px;
+  font-size: 10.5px;
 }
 body.pt-desktop-widget.pt-mini-mode .app-shell {
   padding: 48px 92px;
@@ -2633,7 +2666,7 @@ body.pt-desktop-widget.pt-mini-mode .toast-item.update {
   .grid-two { grid-template-columns: 1fr; }
   .tp-phase-text { font-size: 15px; }
   .tp-session-tag { max-width: 45%; }
-  .tp-qpill { min-width: 68px; padding: 4px 8px 6px; }
+  body:not(.pt-desktop-widget) .tp-qpill { min-width: 68px; padding: 4px 8px 6px; }
   .pt-tab { padding: 0 10px; font-size: 12px; }
   .range-pills { overflow-x: auto; flex-wrap: nowrap; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
   .range-pills::-webkit-scrollbar { display: none; }

@@ -187,7 +187,7 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
       try {
         const w = watch(bridge.resolvedPluginDataDir, { persistent: false }, (_eventType, filename) => {
           const name = String(filename || '');
-          if (!name || name === 'settings.json' || name === 'custom.css' || name === 'quota-samples.json') {
+          if (!name || name === 'settings.json' || name === 'custom.css' || name === 'quota-samples.json' || name === 'themes') {
             clearTimeout(settingsDebounce);
             settingsDebounce = setTimeout(() => {
               broadcastSettings(false);
@@ -198,6 +198,23 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
         w.on('error', () => {});
         watchers.push(w);
       } catch {}
+
+      const themesDir = join(bridge.resolvedPluginDataDir, 'themes');
+      if (existsSync(themesDir)) {
+        try {
+          const wThemes = watch(themesDir, { persistent: false }, (_eventType, filename) => {
+            const name = String(filename || '');
+            if (!name || name.endsWith('.css') || name === 'index.json') {
+              clearTimeout(settingsDebounce);
+              settingsDebounce = setTimeout(() => {
+                broadcastSettings(false);
+              }, 180);
+            }
+          });
+          wThemes.on('error', () => {});
+          watchers.push(wThemes);
+        } catch {}
+      }
     }
 
     const appStorageDir = bridge.resolvedAppStoragePath ? dirname(bridge.resolvedAppStoragePath) : '';

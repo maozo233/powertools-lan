@@ -173,7 +173,9 @@ export async function createPowertoolsBridge(config) {
     databaseMod,
     dashboardMod,
     pricingMod,
-    settingsMod
+    settingsMod,
+    protobufMod,
+    customCssThemesMod
   ] = await Promise.all([
     loadLib('session-parser.mjs'),
     loadLib('progress.mjs'),
@@ -181,7 +183,9 @@ export async function createPowertoolsBridge(config) {
     loadLib('database.mjs'),
     loadLib('dashboard.mjs'),
     loadLib('pricing.mjs'),
-    loadLib('settings.mjs')
+    loadLib('settings.mjs'),
+    existsSync(join(libDir, 'protobuf.mjs')) ? loadLib('protobuf.mjs').catch(() => null) : Promise.resolve(null),
+    existsSync(join(libDir, 'custom-css-themes.mjs')) ? loadLib('custom-css-themes.mjs').catch(() => null) : Promise.resolve(null)
   ]);
 
   const resolvedAppDataDir = appDataDir || sessionParser.getAppDataDir();
@@ -195,7 +199,7 @@ export async function createPowertoolsBridge(config) {
   const sessionCache = new Map();
   const dbEventsMemCache = new Map();
   const loadedDiskCacheStamp = new Map();
-  let usageSnapshotCache = { at: 0, value: null };
+  let usageSnapshotCache = { at: 0, optsKey: '', value: null };
   let settingsCache = { stamp: '', cssStamp: '', appStorageStamp: '', agyConfigStamp: '', value: null };
   let quotaCache = { stamp: '', value: null };
 
@@ -302,7 +306,21 @@ export async function createPowertoolsBridge(config) {
       : settingsMod.normalizeSettings(safeReadJson(settingsPath) || {});
 
     const cssEnabled = Boolean(rawSettings.customCssEnabled);
-    const cssStamp = cssEnabled ? safeStatStamp(customCssPath) : '';
+    const activeCssTheme = typeof rawSettings.customCssTheme === 'string' && rawSettings.customCssTheme
+      ? rawSettings.customCssTheme
+      : 'default';
+    let cssStamp = '';
+    if (cssEnabled) {
+      if (customCssThemesMod && typeof customCssThemesMod.themeCssFileStamp === 'function') {
+        try {
+          cssStamp = customCssThemesMod.themeCssFileStamp(resolvedPluginDataDir, activeCssTheme);
+        } catch {
+          cssStamp = safeStatStamp(customCssPath);
+        }
+      } else {
+        cssStamp = safeStatStamp(customCssPath);
+      }
+    }
 
     if (
       stamp === settingsCache.stamp &&
@@ -315,14 +333,23 @@ export async function createPowertoolsBridge(config) {
     }
 
     let customCss = '';
-    if (cssEnabled && existsSync(customCssPath)) {
-      try {
-        const st = statSync(customCssPath);
-        if (st.isFile() && st.size <= CUSTOM_CSS_MAX_BYTES) {
-          customCss = readFileSync(customCssPath, 'utf8');
+    if (cssEnabled) {
+      if (customCssThemesMod && typeof customCssThemesMod.loadThemeCss === 'function') {
+        try {
+          const loaded = customCssThemesMod.loadThemeCss(resolvedPluginDataDir, activeCssTheme, { materialize: false });
+          customCss = typeof loaded?.css === 'string' ? loaded.css : '';
+        } catch {
+          customCss = '';
         }
-      } catch {
-        customCss = '';
+      } else if (existsSync(customCssPath)) {
+        try {
+          const st = statSync(customCssPath);
+          if (st.isFile() && st.size <= CUSTOM_CSS_MAX_BYTES) {
+            customCss = readFileSync(customCssPath, 'utf8');
+          }
+        } catch {
+          customCss = '';
+        }
       }
     }
 
@@ -510,6 +537,26 @@ export async function createPowertoolsBridge(config) {
     return { name, path: decoded };
   }
 
+  function decodeSubagentMeta(rawSummary) {
+    if (!protobufMod || !rawSummary) return { role: '', rootConversationId: '' };
+    try {
+      const top = protobufMod.fields(rawSummary);
+      const metaBytes = protobufMod.first(top, 17);
+      if (!metaBytes) return { role: '', rootConversationId: '' };
+      const meta = protobufMod.fields(metaBytes);
+      const rootConversationId = protobufMod.string(meta, 6).trim();
+      const subBytes = protobufMod.first(meta, 8);
+      let role = '';
+      if (subBytes) {
+        const sub = protobufMod.fields(subBytes);
+        role = protobufMod.string(sub, 2).trim() || protobufMod.string(sub, 1).trim();
+      }
+      return { role, rootConversationId };
+    } catch {
+      return { role: '', rootConversationId: '' };
+    }
+  }
+
   function readAntigravitySidebarRows() {
     const dbPath = join(resolvedAppDataDir, 'conversation_summaries.db');
     if (!existsSync(dbPath)) return null;
@@ -526,6 +573,49 @@ export async function createPowertoolsBridge(config) {
         ORDER BY last_modified_time DESC
         LIMIT 40
       `).all();
+
+      const activeChildren = db.prepare(`
+        SELECT conversation_id, title, agent_name, status, parent_conversation_id,
+               not_fully_idle, raw_summary, last_modified_time
+        FROM conversation_summaries
+        WHERE parent_conversation_id IS NOT NULL
+          AND parent_conversation_id != ''
+          AND COALESCE(killed, 0) = 0
+          AND (
+            status IN ('CASCADE_RUN_STATUS_RUNNING', 'CASCADE_RUN_STATUS_CANCELING')
+            OR UPPER(status) LIKE '%WAIT%'
+            OR COALESCE(not_fully_idle, 0) != 0
+          )
+        ORDER BY last_modified_time DESC
+        LIMIT 60
+      `).all();
+
+      if (activeChildren.length > 0) {
+        const byRoot = new Map();
+        for (const child of activeChildren) {
+          const decoded = decodeSubagentMeta(child.raw_summary);
+          const rootId = decoded.rootConversationId || child.parent_conversation_id;
+          if (!rootId) continue;
+          const title = (decoded.role || child.title || child.agent_name || '').trim();
+          const st = child.status === 'CASCADE_RUN_STATUS_CANCELING' ? 'stopping' : 'running';
+          let list = byRoot.get(rootId);
+          if (!list) {
+            list = [];
+            byRoot.set(rootId, list);
+          }
+          list.push({
+            conversationId: child.conversation_id,
+            title,
+            status: st
+          });
+        }
+        for (const row of rows) {
+          const subs = byRoot.get(row.conversation_id);
+          if (subs && subs.length > 0) {
+            row._activeSubagents = subs;
+          }
+        }
+      }
       return rows;
     } catch {
       return null;
@@ -594,7 +684,8 @@ export async function createPowertoolsBridge(config) {
     const isWaitingStatus = rawStatus.toUpperCase().includes('WAIT');
     const isRunning = rawStatus === 'CASCADE_RUN_STATUS_RUNNING' || isWaitingStatus;
     const notFullyIdle = Boolean(agyRow.not_fully_idle);
-    if (!isRunning && !notFullyIdle) return null;
+    const activeSubagents = Array.isArray(agyRow._activeSubagents) ? agyRow._activeSubagents : [];
+    if (!isRunning && !notFullyIdle && activeSubagents.length === 0) return null;
     const turnStart = Number.isInteger(agyRow.last_user_input_step_index) && agyRow.last_user_input_step_index >= 0
       ? agyRow.last_user_input_step_index
       : 0;
@@ -606,15 +697,19 @@ export async function createPowertoolsBridge(config) {
       turnStartStepIndex: turnStart,
       userTurnStartStepIndex: turnStart,
       notFullyIdle,
+      ...(activeSubagents.length ? { activeSubagents } : {}),
       live: waiting ? { waiting: true, toolName: tailWait?.toolName || 'approval' } : null
     };
   }
 
   function parseSessionCached(conversationId, agyRow = null) {
     const exec = buildSyntheticExecution(conversationId, agyRow);
-    const isLiveRunning = Boolean(exec && (exec.status === 2 || exec.notFullyIdle));
+    const isLiveRunning = Boolean(exec && (exec.status === 2 || exec.notFullyIdle || exec.activeSubagents?.length));
+    const activeSubKey = (exec?.activeSubagents || [])
+      .map(s => `${s.conversationId || ''}:${s.title || ''}:${s.status || ''}`)
+      .join(',');
     const execKey = exec
-      ? `${exec.status}:${exec.turnStartStepIndex}:${exec.notFullyIdle ? 1 : 0}:${exec.live?.waiting ? 1 : 0}`
+      ? `${exec.status}:${exec.turnStartStepIndex}:${exec.notFullyIdle ? 1 : 0}:${exec.live?.waiting ? 1 : 0}:${activeSubKey}`
       : 'idle';
     const stamp = `${sessionFilesStamp(conversationId)}|${execKey}`;
     const cached = sessionCache.get(conversationId);
@@ -752,7 +847,9 @@ export async function createPowertoolsBridge(config) {
       baseList = agyRows.map(row => {
         const ws = parseWorkspaceUri(row.workspace_uris);
         const modMs = Date.parse(String(row.last_modified_time || '').replace(' ', 'T')) || 0;
-        const agyRunning = row.status === 'CASCADE_RUN_STATUS_RUNNING' || Boolean(row.not_fully_idle);
+        const agyRunning = row.status === 'CASCADE_RUN_STATUS_RUNNING'
+          || Boolean(row.not_fully_idle)
+          || (Array.isArray(row._activeSubagents) && row._activeSubagents.length > 0);
         const customName = row.project_id ? projectMeta.byId.get(row.project_id) : '';
         const pathAlias = ws.path ? projectMeta.byPath.get(ws.path.toLowerCase()) : '';
         const resolvedName = customName || pathAlias || ws.name || '';
@@ -835,6 +932,7 @@ export async function createPowertoolsBridge(config) {
           isRunning,
           phase: progress.phase || '',
           phaseDetail: progress.phaseDetail || '',
+          activeSubagentCount: progress.activeSubagentCount || 0,
           completedTasks: progress.completed || 0,
           totalTasks: progress.total || 0,
           toolCount: parsed.telemetry?.toolCount || 0,
@@ -977,13 +1075,24 @@ export async function createPowertoolsBridge(config) {
   }
 
   // Strictly read-only equivalent of analytics.usageDashboard()
-  function readOnlyUsageDashboard({ maxAgeMs = 15000 } = {}) {
+  function readOnlyUsageDashboard({ maxAgeMs = 15000, settings = null } = {}) {
     const now = Date.now();
-    if (usageSnapshotCache.value && (now - usageSnapshotCache.at) < maxAgeMs) {
+    const s = settings || getSettingsSnapshot().settings || {};
+    const usageOpts = {
+      includeCliUsage: s.includeCliUsage !== false,
+      includeSafetyMonitor: Boolean(s.includeSafetyMonitor),
+      includeT3Acp: Boolean(s.includeT3Acp),
+      includeOrcaAcp: Boolean(s.includeOrcaAcp),
+      includeExternalAcp: Boolean(s.includeExternalAcp),
+      extraAcpDirs: Array.isArray(s.extraAcpDirs) ? s.extraAcpDirs : [],
+      disabledAcpSourceIds: Array.isArray(s.disabledAcpSourceIds) ? s.disabledAcpSourceIds : []
+    };
+    const optsKey = JSON.stringify(usageOpts);
+    if (usageSnapshotCache.value && usageSnapshotCache.optsKey === optsKey && (now - usageSnapshotCache.at) < maxAgeMs) {
       return usageSnapshotCache.value;
     }
 
-    const dataDirs = analyticsMod.resolveUsageDataDirs(resolvedAppDataDir);
+    const dataDirs = analyticsMod.resolveUsageDataDirs(resolvedAppDataDir, usageOpts);
     const unique = new Map();
     const parsedConversations = new Set();
     const archivedEvents = [];
@@ -1055,7 +1164,7 @@ export async function createPowertoolsBridge(config) {
 
     const requests = [...unique.values()].sort((a, b) => (b.timestampMs || 0) - (a.timestampMs || 0));
     const value = { requests, updatedAtMs: now };
-    usageSnapshotCache = { at: now, value };
+    usageSnapshotCache = { at: now, optsKey, value };
     return value;
   }
 
@@ -1071,7 +1180,7 @@ export async function createPowertoolsBridge(config) {
       ? requestedRange
       : (settings.overviewRange || 'weeklyQuota');
 
-    const rawUsage = readOnlyUsageDashboard();
+    const rawUsage = readOnlyUsageDashboard({ settings });
     const pricedRequests = rawUsage.requests.map(r => {
       const costUsd = pricingMod.estimateCost(r, rates, { pricingMode });
       return costUsd != null ? { ...r, costUsd } : r;
