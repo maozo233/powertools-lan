@@ -19,7 +19,7 @@
 > [!IMPORTANT]
 > **前置必装依赖**：本项目**严格依附于 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools) 实现**，本身不包含独立的数据采集或插件注入逻辑。运行前**必须先在本机安装并启用 [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)**，同时需要 Antigravity 客户端与 Node.js `>= 20`。
 
-**Windows 10/11 & LAN · v1.0.7 · 严格只读**　点击任一预览图可查看原图。
+**Windows 10/11 & LAN · v1.0.8 · 严格只读**　点击任一预览图可查看原图。
 
 <table>
   <tr>

@@ -19,7 +19,7 @@ Running multiple long-horizon tasks in Antigravity means constantly switching wi
 > [!IMPORTANT]
 > **Required Prerequisite**: This project is **built directly on top of [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** and does not collect telemetry independently. You **must install and enable [Agy Powertools](https://github.com/WhiteBr1ck/agy-powertools)** (along with Antigravity and Node.js `>= 20`) on your machine first.
 
-**Windows 10/11 & LAN · v1.0.7 · Read-Only**　Select any preview to view it at full resolution.
+**Windows 10/11 & LAN · v1.0.8 · Read-Only**　Select any preview to view it at full resolution.
 
 <table>
   <tr>
