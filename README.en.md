@@ -52,7 +52,7 @@ Switching to Mini Mode snapshots the full window size and expanded states, shrin
 
 Light/dark mode and theme palettes follow Antigravity automatically, while language, fonts, custom CSS, and halo palettes hot-sync from Powertools. All global visual updates sweep smoothly from the top-left corner to the bottom-right via View Transitions instead of snapping abruptly.
 
-<p align="center"><a href="docs/assets/demo-sweep.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-sweep-static.png" /><img src="docs/assets/demo-sweep.gif" width="380" alt="Light and dark themes sweep smoothly across the widget from the top-left corner to the bottom-right" /></picture></a></p>
+<p align="center"><a href="docs/assets/demo-sweep.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-sweep-static.png?v=2" /><img src="docs/assets/demo-sweep.gif?v=2" width="380" alt="Light and dark themes sweep smoothly across the widget from the top-left corner to the bottom-right" /></picture></a></p>
 
 ## Design & Engineering Decisions
 
