@@ -43,7 +43,7 @@ const state = {
   isLocal: false,
   localInfo: null,
   lanIfaceIdx: 0,
-  toolsExpanded: typeof savedCollapse?.toolsExpanded === 'boolean' ? savedCollapse.toolsExpanded : true,
+  toolsExpanded: typeof savedCollapse?.toolsExpanded === 'boolean' ? savedCollapse.toolsExpanded : false,
   progressExpanded: typeof savedCollapse?.progressExpanded === 'boolean' ? savedCollapse.progressExpanded : true,
   quotaExpanded: typeof savedCollapse?.quotaExpanded === 'boolean' ? savedCollapse.quotaExpanded : true,
   activeTasksExpanded: typeof savedCollapse?.activeTasksExpanded === 'boolean' ? savedCollapse.activeTasksExpanded : true,
@@ -1196,7 +1196,11 @@ function resolvePowertoolsProgressState(prog = {}, tasks = []) {
   const text = (zh, en) => (isEn ? en : zh);
   const status = prog.status || 'idle';
   const isLive = status === 'running' || status === 'canceling';
-  const waitSec = Number.isFinite(prog.phaseElapsedMs) ? Math.max(0, Math.floor(prog.phaseElapsedMs / 1000)) : 0;
+  const nowMs = Date.now();
+  const phaseElapsedMs = isLive && Number.isFinite(prog.phaseStartedAtMs)
+    ? Math.max(prog.phaseElapsedMs || 0, nowMs - prog.phaseStartedAtMs)
+    : prog.phaseElapsedMs;
+  const waitSec = Number.isFinite(phaseElapsedMs) ? Math.max(0, Math.floor(phaseElapsedMs / 1000)) : 0;
   const waitSuffix = waitSec >= 3 ? ` (${waitSec}s)` : '';
 
   const stateLabel = status === 'canceling'
@@ -1241,18 +1245,27 @@ function resolvePowertoolsProgressState(prog = {}, tasks = []) {
     }
   }
 
-  const nowMs = Date.now();
   const liveSilentMs = isLive && (prog.phase === 'streaming' || prog.phase === 'thinking') && Number.isFinite(prog.silentSinceMs)
     ? Math.max(prog.silentMs || 0, nowMs - prog.silentSinceMs)
     : (isLive && (prog.phase === 'streaming' || prog.phase === 'thinking') && Number.isFinite(prog.silentMs) ? prog.silentMs : null);
   const isStallSuspected = status === 'running' && prog.phase !== 'retrying' && prog.phase !== 'retry' && Number.isFinite(liveSilentMs) && liveSilentMs >= 90000;
   const isWarning = status === 'running' && (prog.phase === 'waiting' || prog.phase === 'retrying' || prog.phase === 'retry' || isStallSuspected);
 
-  const retryReason = typeof prog.retryError === 'string' ? prog.retryError.trim() : '';
+  const current = (!prog.stale && (prog.current || prog.title))
+    || tasks.find(x => x.status === 'running')?.title
+    || tasks.find(x => x.status !== 'complete')?.title
+    || '';
+  const headline = phaseText || current || stateLabel;
+
+  const retryReason = prog.retrySummary
+    ? text(prog.retrySummary.zh, prog.retrySummary.en)
+    : (typeof prog.retryError === 'string' ? prog.retryError.trim() : '');
   const stallSubText = isStallSuspected ? `${text('疑似静默断流', 'Possible stream stall')} (${formatClock(liveSilentMs)})` : '';
+  const focusText = status === 'running' && !prog.stale && typeof prog.focus === 'string' ? prog.focus.trim() : '';
+  const showFocusSub = Boolean(focusText && focusText !== String(headline || '').trim());
   const subText = status === 'running' && (prog.phase === 'retrying' || prog.phase === 'retry') && retryReason
     ? retryReason
-    : stallSubText;
+    : (stallSubText || (showFocusSub ? focusText : ''));
 
   const shortLive = prog.phase === 'waiting'
     ? text('等待确认', 'Approval')
@@ -1266,15 +1279,10 @@ function resolvePowertoolsProgressState(prog = {}, tasks = []) {
             ? text('后台任务', 'Background')
             : stateLabel;
 
-  const current = (!prog.stale && (prog.current || prog.title))
-    || tasks.find(x => x.status === 'running')?.title
-    || tasks.find(x => x.status !== 'complete')?.title
-    || '';
-  const headline = phaseText || (status === 'running' ? current : '') || stateLabel;
   const pillTone = isWarning ? 'warn' : (status === 'error' ? 'danger' : (isLive ? 'running' : ''));
   const headingTone = status === 'error' ? 'error' : (isWarning ? 'warning' : '');
 
-  return { headline, subText, shortLive, pillTone, headingTone, isWarning, isLive };
+  return { headline, subText, shortLive, pillTone, headingTone, isWarning, isLive, isStallSuspected };
 }
 
 function buildPhaseHeading(prog) {
@@ -1286,6 +1294,9 @@ const ICON_FOLDER = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" 
 const ICON_PIN = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 2.6l3.6 3.6-1.1 1.1-1-.2-2.2 2.2.3 2.1-1 1-2.5-2.5-3.2 3.2-.6-.6 3.2-3.2-2.5-2.5 1-1 2.1.3 2.2-2.2-.2-1 1.1-1.1z"/></svg>`;
 const STEP_ICON_DONE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.3 2.3 4.8-5.2"/></svg>`;
 const STEP_ICON_RUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>`;
+const STEP_ICON_PAUSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="9" y1="7" x2="9" y2="17"/><line x1="15" y1="7" x2="15" y2="17"/></svg>`;
+const STEP_ICON_FAIL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12.5"/><circle cx="12" cy="16" r="0.8" fill="currentColor"/></svg>`;
+const STEP_ICON_SKIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8.5" opacity="0.55"/><line x1="6.5" y1="17.5" x2="17.5" y2="6.5" opacity="0.65"/></svg>`;
 const STEP_ICON_PEND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" opacity="0.55"/></svg>`;
 
 // Strictly aligned with Powertools native Overview panel layout
@@ -1311,7 +1322,7 @@ function renderTaskProgressCard() {
   const hasTasks = tasks.length > 0;
   const completedCount = tasks.filter(x => x.status === 'complete').length;
   const pct = hasTasks ? Math.round((completedCount / tasks.length) * 100) : null;
-  const badgeCount = hasTasks ? `${completedCount}/${tasks.length}` : String(toolCalls);
+  const badgeCount = hasTasks ? `${completedCount}/${tasks.length}` : '';
   const ptState = resolvePowertoolsProgressState(prog, tasks);
   const heading = ptState.headline;
 
@@ -1331,9 +1342,18 @@ function renderTaskProgressCard() {
   const stepsHtml = hasTasks ? `
     <div class="tp-steps">
       ${tasks.map(item => {
-        const icon = item.status === 'complete' ? STEP_ICON_DONE : (item.status === 'running' ? STEP_ICON_RUN : STEP_ICON_PEND);
+        const isPausedTask = item.status === 'running' && !ptState.isLive;
+        const icon = item.status === 'complete'
+          ? STEP_ICON_DONE
+          : item.status === 'running'
+            ? (isPausedTask ? STEP_ICON_PAUSE : STEP_ICON_RUN)
+            : item.status === 'failed'
+              ? STEP_ICON_FAIL
+              : item.status === 'skipped'
+                ? STEP_ICON_SKIP
+                : STEP_ICON_PEND;
         return `
-          <div class="tp-step-row ${escapeHtml(item.status)}">
+          <div class="tp-step-row ${escapeHtml(item.status)} ${isPausedTask ? 'paused' : ''}">
             <span class="tp-step-icon">${icon}</span>
             <span>${escapeHtml(item.title)}</span>
           </div>
@@ -1353,17 +1373,18 @@ function renderTaskProgressCard() {
       ${acts.map(a => {
         const isErr = a.status === 'error' || Boolean(a.isError);
         const dotCls = a.status === 'running' ? 'running' : (isErr ? 'error' : '');
+        const runText = isEn ? 'Running' : '执行中';
         return `
         <div class="tp-tl-row ${isErr ? 'error' : ''}" title="${escapeHtml(a.detail || a.label)}">
           <span class="tp-tl-dot ${dotCls}"></span>
           <span class="tp-tl-label">${escapeHtml(a.label)}</span>
-          <span class="tp-tl-dur">${showTiming ? (a.status === 'running' ? '…' : escapeHtml(fmtToolDur(a.durationMs))) : ''}</span>
+          <span class="tp-tl-dur">${showTiming ? (a.status === 'running' ? runText : escapeHtml(fmtToolDur(a.durationMs))) : ''}</span>
         </div>`;
       }).join('')}
     </div>
   ` : '';
 
-  // Compact Quota section inside card footer (1:1 Powertools collapsed pill style)
+  // Compact Quota section inside card footer (collapsed: 1st pill = Gemini weekly, 2nd pill = Claude weekly)
   const qGroups = showOverviewQuota ? getVisibleQuotaGroups() : [];
   let minWeeklyPct = null;
   let minWeeklyBucket = null;
@@ -1376,8 +1397,21 @@ function renderTaskProgressCard() {
       }
     }
   }
-  const quotaPillVal = minWeeklyPct != null ? `${Math.round(minWeeklyPct)}%` : '100%';
-  const quotaPillCls = minWeeklyPct != null && minWeeklyPct <= 15 ? 'danger' : (minWeeklyPct != null && minWeeklyPct <= 35 ? 'warn' : '');
+  const renderCollapsedQuotaPill = (group, fallbackLabel) => {
+    const wb = group?.weekly || group?.short || null;
+    const pct = wb?.remainingPercent != null && Number.isFinite(wb.remainingPercent)
+      ? Math.round(wb.remainingPercent)
+      : 100;
+    const cls = pct <= 15 ? 'danger' : (pct <= 35 ? 'warn' : '');
+    const resetIn = wb?.resetTimeMs ? formatResetIn(wb.resetTimeMs, isEn) : '';
+    const tip = `${fallbackLabel} 7d · ${pct}%${resetIn ? ` · ${resetIn}` : ''}`;
+    return `<span class="tp-collapsed-pill ${cls}" title="${escapeHtml(tip)}">${pct}%</span>`;
+  };
+  const geminiGroup = qGroups.find(g => g?.key === 'gemini') || qGroups[0] || null;
+  const claudeGroup = qGroups.find(g => g?.key === 'claude') || null;
+  const collapsedQuotaPills = [];
+  if (geminiGroup) collapsedQuotaPills.push(renderCollapsedQuotaPill(geminiGroup, 'Gemini'));
+  if (claudeGroup && claudeGroup !== geminiGroup) collapsedQuotaPills.push(renderCollapsedQuotaPill(claudeGroup, 'Claude/GPT'));
   const quotaCollapsedReset = minWeeklyBucket?.resetTimeMs ? formatResetIn(minWeeklyBucket.resetTimeMs, isEn) : '';
 
   const compactQuotaHtml = qGroups.length ? `
@@ -1386,7 +1420,7 @@ function renderTaskProgressCard() {
         <span class="tp-quota-head">
           <span class="tp-title">${isEn ? 'Quota' : '额度'}</span>
           <span id="tp-quota-count" class="tp-quota-count" ${state.quotaExpanded ? '' : 'hidden'}>${qGroups.length}</span>
-          <span id="tp-quota-pill" class="tp-collapsed-pill ${quotaPillCls}" ${state.quotaExpanded ? 'hidden' : ''}>${quotaPillVal}</span>
+          <span id="tp-quota-pill" class="tp-collapsed-quota-pills" ${state.quotaExpanded ? 'hidden' : ''}>${collapsedQuotaPills.join('')}</span>
         </span>
         <span id="tp-quota-reset" class="tp-quota-collapsed-reset" ${state.quotaExpanded || !quotaCollapsedReset ? 'hidden' : ''}>${escapeHtml(quotaCollapsedReset)}</span>
       </button>
@@ -1482,7 +1516,7 @@ function renderTaskProgressCard() {
         head.setAttribute('aria-expanded', state.progressExpanded ? 'true' : 'false');
       }
       if (wrap) wrap.classList.toggle('collapsed', !state.progressExpanded);
-      if (badge) badge.hidden = !state.progressExpanded;
+      if (badge) badge.hidden = !state.progressExpanded || !badge.textContent;
       if (pill) pill.hidden = state.progressExpanded;
       scheduleFitHeight(state.progressExpanded ? 0 : 390);
     };
@@ -1506,7 +1540,7 @@ function renderTaskProgressCard() {
   const badgeEl = $('tp-count-badge');
   if (badgeEl) {
     badgeEl.textContent = badgeCount;
-    badgeEl.hidden = !state.progressExpanded;
+    badgeEl.hidden = !state.progressExpanded || !badgeCount;
   }
   const tagEl = $('tp-session-tag');
   tagEl.textContent = s.title || '';
@@ -1520,10 +1554,11 @@ function renderTaskProgressCard() {
   if (subEl) {
     subEl.textContent = ptState.subText || '';
     subEl.title = ptState.subText || '';
+    subEl.style.color = ptState.isStallSuspected ? 'var(--warn)' : '';
     subEl.hidden = !ptState.subText;
   }
   $('tp-pct-text').textContent = pct != null ? `${pct}%` : '';
-  $('tp-body-slot').innerHTML = hasTasks ? (dotRailHtml + stepsHtml) : timelineHtml;
+  $('tp-body-slot').innerHTML = hasTasks ? (dotRailHtml + stepsHtml) : '';
   $('tp-tool-calls').textContent = `${isEn ? 'Tool calls' : '工具调用'} ${toolCalls}`;
   const progBtn = $('tp-progress-toggle');
   const progWrap = $('tp-main-collapse');
@@ -1532,25 +1567,29 @@ function renderTaskProgressCard() {
     progBtn.setAttribute('aria-expanded', state.progressExpanded ? 'true' : 'false');
   }
   if (progWrap) progWrap.classList.toggle('collapsed', !state.progressExpanded);
+  const canToggleTools = Boolean(timelineHtml);
   const toggleBtn = $('tp-tools-toggle');
   if (toggleBtn) {
     toggleBtn.classList.toggle('collapsed', !state.toolsExpanded);
-    toggleBtn.classList.toggle('plain-label', !hasTasks);
-    toggleBtn.disabled = !hasTasks;
-    toggleBtn.setAttribute('aria-expanded', state.toolsExpanded ? 'true' : 'false');
+    toggleBtn.classList.toggle('plain-label', !canToggleTools);
+    toggleBtn.disabled = !canToggleTools;
+    toggleBtn.setAttribute('aria-expanded', (canToggleTools && state.toolsExpanded) ? 'true' : 'false');
   }
   const tlWrap = $('tp-timeline-wrap');
   if (tlWrap) {
-    tlWrap.classList.toggle('collapsed', !hasTasks || !state.toolsExpanded || !timelineHtml);
+    tlWrap.classList.toggle('collapsed', !state.toolsExpanded || !canToggleTools);
   }
-  $('live-elapsed').textContent = showTiming ? `${isEn ? 'Elapsed' : '已耗时'} ${formatClock(prog.elapsedMs)}` : '';
+  const liveElapsedMs = ptState.isLive && Number.isFinite(prog.startedAtMs)
+    ? Math.max(prog.elapsedMs || 0, Date.now() - prog.startedAtMs)
+    : prog.elapsedMs;
+  $('live-elapsed').textContent = showTiming ? `${isEn ? 'Elapsed' : '用时'} ${formatClock(liveElapsedMs)}` : '';
   const headElapsedEl = $('tp-head-elapsed');
   if (headElapsedEl) {
     headElapsedEl.textContent = collapsedProgText;
     headElapsedEl.className = `tp-collapsed-pill ${collapsedProgTone}`;
     headElapsedEl.hidden = state.progressExpanded;
   }
-  $('tp-timeline-slot').innerHTML = hasTasks ? timelineHtml : '';
+  $('tp-timeline-slot').innerHTML = timelineHtml;
   $('tp-quota-slot').innerHTML = compactQuotaHtml;
   $('tp-quota-toggle')?.addEventListener('click', () => {
     state.quotaExpanded = !state.quotaExpanded;
@@ -1674,9 +1713,18 @@ function renderBackgroundTasks() {
         <div class="bg-task-list">
           ${bgList.map(b => {
             const isActive = b.conversationId === state.activeSessionId;
+            const phaseLabel = b.phase === 'subagent'
+              ? ((b.activeSubagentCount || 0) > 1
+                  ? (isEn ? `Subagents (${b.activeSubagentCount})` : `子智能体（${b.activeSubagentCount} 个）`)
+                  : (isEn ? `Subagent${b.phaseDetail ? `: ${b.phaseDetail}` : ''}` : `子智能体${b.phaseDetail ? `：${b.phaseDetail}` : ''}`))
+              : (b.phase === 'background'
+                  ? (isEn ? 'Background' : '后台任务')
+                  : (b.phase === 'waiting'
+                      ? (isEn ? 'Waiting' : '等待确认')
+                      : (b.phase || (isEn ? 'Running' : '运行中'))));
             const sub = [
               b.projectName,
-              b.phase || (isEn ? 'Running' : '运行中'),
+              phaseLabel,
               b.totalTasks > 0 ? `${b.completedTasks}/${b.totalTasks}` : ''
             ].filter(Boolean).join(' · ');
             const elapsedText = Number.isFinite(b.elapsedMs) ? formatClock(b.elapsedMs) : '';
@@ -2676,6 +2724,7 @@ function connectSse() {
         prevThemeSeedsKey !== JSON.stringify(state.themeSeeds || null) ||
         prevLang !== nextLang ||
         (prevSettings.customCssEnabled ? prevCustomCss : '') !== (nextSettings.customCssEnabled ? state.customCss : '') ||
+        prevSettings.customCssTheme !== nextSettings.customCssTheme ||
         prevSettings.compact !== nextSettings.compact ||
         prevSettings.customFont !== nextSettings.customFont ||
         prevSettings.customFontWeight !== nextSettings.customFontWeight ||
@@ -3044,7 +3093,7 @@ setInterval(() => {
       const clock = formatClock(prog.elapsedMs);
       const el = $('live-elapsed');
       if (el && state.settings?.timing !== false) {
-        el.textContent = `${isEn ? 'Elapsed' : '已耗时'} ${clock}`;
+        el.textContent = `${isEn ? 'Elapsed' : '用时'} ${clock}`;
       }
       const headEl = $('tp-head-elapsed');
       if (headEl && state.settings?.timing !== false) {
@@ -3054,8 +3103,18 @@ setInterval(() => {
     }
     if (Number.isFinite(prog.phaseElapsedMs)) {
       prog.phaseElapsedMs += 1000;
+      const ptSt = resolvePowertoolsProgressState(prog);
       const hd = $('tp-phase-heading');
-      if (hd) hd.textContent = buildPhaseHeading(prog);
+      if (hd) {
+        hd.textContent = ptSt.headline;
+        hd.className = `tp-phase-text ${ptSt.headingTone}`;
+      }
+      const sub = $('tp-phase-sub');
+      if (sub) {
+        sub.textContent = ptSt.subText || '';
+        sub.style.color = ptSt.isStallSuspected ? 'var(--warn)' : '';
+        sub.hidden = !ptSt.subText;
+      }
     }
   }
   const bgEl = $('card-bg-tasks');
