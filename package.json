@@ -1,6 +1,6 @@
 {
   "name": "powertools-lan",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Read-only floating desktop widget and LAN companion for Agy Powertools",
   "type": "module",
   "private": true,

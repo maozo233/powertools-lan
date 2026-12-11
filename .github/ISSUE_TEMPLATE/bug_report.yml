@@ -13,7 +13,7 @@ body:
     attributes:
       label: Version & Environment
       description: Agy Pulse version, Agy Powertools version, OS, DPI scaling, and Node.js version.
-      placeholder: "e.g. Agy Pulse v1.0.7 / Agy Powertools v2.19.20 / Windows 11 (150% DPI) / Node.js v22"
+      placeholder: "e.g. Agy Pulse v1.0.8 / Agy Powertools v2.20.1 / Windows 11 (150% DPI) / Node.js v22"
     validations:
       required: true
   - type: textarea
