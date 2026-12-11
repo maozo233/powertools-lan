@@ -1,0 +1,37 @@
+name: Feature / UX Proposal
+description: Suggest a focused feature or workflow improvement that stays read-only and lightweight
+title: "[scope] Brief summary of the proposal"
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep proposals scoped to concrete user workflows. This project is independently maintained and reviewed asynchronously, and stays **strictly read-only** with **zero third-party npm dependencies**.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case & Pain Point
+      description: What workflow or problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Interaction / Behavior
+      description: Describe the expected user-visible behavior and edge cases.
+    validations:
+      required: true
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Non-Goals / Scope Boundaries (Optional)
+      description: Anything intentionally left out to keep the tool focused.
+    validations:
+      required: false
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project Scope Check
+      options:
+        - label: This proposal stays strictly read-only and does not write to Agy Powertools files or data directories
+          required: true

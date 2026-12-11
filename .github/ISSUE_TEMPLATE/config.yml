@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Agy Powertools (Upstream Dependency / 上游前置插件)
+  - name: Agy Powertools — Upstream Prerequisite
     url: https://github.com/WhiteBr1ck/agy-powertools
-    about: Issues related to Agy Powertools itself should be reported upstream. / 如属 Agy Powertools 本体问题，请前往上游仓库反馈。
+    about: Issues related to Agy Powertools itself should be reported upstream.

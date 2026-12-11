@@ -1,0 +1,31 @@
+name: Design & Interaction Polish
+description: Report a visual alignment, typography, motion, theme, or accessibility issue
+title: "[ui] Brief summary of the visual or interaction issue"
+labels: ["design-polish", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping refine the visual and interaction quality of Agy Pulse. This project is independently maintained and reviewed asynchronously.
+  - type: input
+    id: surface
+    attributes:
+      label: Surface / Breakpoint / Theme
+      description: Where the issue occurs (Desktop Normal, Mini Mode, LAN Desktop/iPad/Mobile, Light/Dark, Reduced Motion).
+      placeholder: "e.g. Desktop Mini Mode / 150% DPI / Dark Mode"
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Visual or Interaction Issue
+      description: Describe alignment, spacing, typography, focus state, hit-testing, or motion discrepancy.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Screenshot or Figma Reference (Optional)
+      description: Attach a screenshot or note the expected design reference.
+    validations:
+      required: false
