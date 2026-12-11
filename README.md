@@ -52,7 +52,7 @@
 
 深浅色模式与主题色板只读跟随 Antigravity 实时同步，中英文界面、字体、自定义 CSS 与光环色板随 Powertools 配置热更新。所有全局视觉切换统一采用 View Transitions 从窗口左上角向右下角圆形扫过过渡，避免生硬闪烁。
 
-<p align="center"><a href="docs/assets/demo-sweep.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-sweep-static.png?v=2" /><img src="docs/assets/demo-sweep.gif?v=2" width="380" alt="亮色与暗色主题从窗口左上角向右下角以圆形扫过缓动完成平滑切换" /></picture></a></p>
+<p align="center"><a href="docs/assets/demo-theme-sweep.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo-theme-sweep-static.png" /><img src="docs/assets/demo-theme-sweep.gif" width="380" alt="亮色与暗色主题从窗口左上角向右下角以圆形扫过缓动完成平滑切换" /></picture></a></p>
 
 ## 设计与工程取舍
 
