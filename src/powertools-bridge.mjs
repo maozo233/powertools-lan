@@ -1156,6 +1156,30 @@ export async function createPowertoolsBridge(config) {
       }
     }
 
+    // Read-only load of external ACP (T3 / Orca / External ACP) archived usage history
+    if (usageOpts.includeT3Acp || usageOpts.includeOrcaAcp || usageOpts.includeExternalAcp) {
+      const externalRoot = join(resolvedPluginDataDir, 'external');
+      let extEntries = [];
+      try { extEntries = readdirSync(externalRoot, { withFileTypes: true }); } catch {}
+      for (const entry of extEntries) {
+        if (!entry.isDirectory()) continue;
+        const extArchivePath = join(externalRoot, entry.name, 'usage-history-cache.json');
+        const extRecords = safeReadJson(extArchivePath);
+        if (!Array.isArray(extRecords)) continue;
+        for (const r of extRecords) {
+          if (!r || typeof r.id !== 'string' || typeof r.conversationId !== 'string') continue;
+          const src = r.source || 't3';
+          if (
+            (src === 't3' && (usageOpts.includeT3Acp || usageOpts.includeExternalAcp)) ||
+            (src === 'orca' && (usageOpts.includeOrcaAcp || usageOpts.includeExternalAcp)) ||
+            (src === 'acp' && usageOpts.includeExternalAcp)
+          ) {
+            archivedEvents.push(r);
+          }
+        }
+      }
+    }
+
     for (const ev of archivedEvents) {
       if (!parsedConversations.has(ev.conversationId) && !unique.has(ev.id)) {
         unique.set(ev.id, ev);
@@ -1370,10 +1394,10 @@ export async function createPowertoolsBridge(config) {
         const palettes = parseMap('PALETTE_DEFS', defaultPalettes);
         const quotaTones = parseMap('QUOTA_TONE_DEFS', defaultQuotaTones);
         const paletteRules = Object.entries(palettes)
-          .map(([k, cols]) => `html[data-agy-sb-palette="${k}"]{${formatStopVars(cols)}}`)
+          .map(([k, cols]) => `html[data-agy-sb-palette="${k}"] [data-agy-sb-running="true"]{${formatStopVars(cols)}}`)
           .join('\n');
         const quotaToneRules = Object.entries(quotaTones)
-          .map(([tone, cols]) => `html[data-agy-sb-palette="quota"][data-agy-sb-quota-tone="${tone}"]{${formatStopVars(cols)}}`)
+          .map(([tone, cols]) => `html[data-agy-sb-palette="quota"][data-agy-sb-quota-tone="${tone}"] [data-agy-sb-running="true"]{${formatStopVars(cols)}}`)
           .join('\n');
 
         const fnMatch = src.match(/function\s+buildStylesheet\s*\(\)\s*\{[\s\S]*?return\s*`([\s\S]*?)`;\s*\}/);
@@ -1389,10 +1413,10 @@ export async function createPowertoolsBridge(config) {
 
     // Safe fallback if Powertools source cannot be parsed
     const fallbackPaletteRules = Object.entries(defaultPalettes)
-      .map(([k, cols]) => `html[data-agy-sb-palette="${k}"]{${formatStopVars(cols)}}`)
+      .map(([k, cols]) => `html[data-agy-sb-palette="${k}"] [data-agy-sb-running="true"]{${formatStopVars(cols)}}`)
       .join('\n');
     const fallbackQuotaRules = Object.entries(defaultQuotaTones)
-      .map(([tone, cols]) => `html[data-agy-sb-palette="quota"][data-agy-sb-quota-tone="${tone}"]{${formatStopVars(cols)}}`)
+      .map(([tone, cols]) => `html[data-agy-sb-palette="quota"][data-agy-sb-quota-tone="${tone}"] [data-agy-sb-running="true"]{${formatStopVars(cols)}}`)
       .join('\n');
     return `${fallbackPaletteRules}\n${fallbackQuotaRules}\n`;
   }
