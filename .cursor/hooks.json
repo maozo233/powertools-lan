@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "python -B -c \"from pathlib import Path; import runpy; p = Path.home() / '.gemini/config/skills/dune-init/scripts/check_comments.py'; runpy.run_path(str(p), run_name='__main__') if p.is_file() else print('{}')\" --hook cursor"
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "python -B -c \"from pathlib import Path; import runpy; p = Path.home() / '.gemini/config/skills/dune-init/scripts/check_comments.py'; runpy.run_path(str(p), run_name='__main__') if p.is_file() else print('{}')\" --hook cursor"
+      }
+    ],
+    "stop": [
+      {
+        "command": "python -B -c \"from pathlib import Path; import runpy; p = Path.home() / '.gemini/config/skills/dune-init/scripts/check_comments.py'; runpy.run_path(str(p), run_name='__main__') if p.is_file() else print('{}')\" --hook cursor"
+      },
+      {
+        "command": "python -B \".agents/hooks/stop_guard.py\" --host cursor"
+      }
+    ],
+    "subagentStop": [
+      {
+        "command": "python -B -c \"from pathlib import Path; import runpy; p = Path.home() / '.gemini/config/skills/dune-init/scripts/check_comments.py'; runpy.run_path(str(p), run_name='__main__') if p.is_file() else print('{}')\" --hook cursor"
+      }
+    ]
+  }
+}

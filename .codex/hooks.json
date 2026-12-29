@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -B -c \"from pathlib import Path; import runpy; p = Path.home() / '.gemini/config/skills/dune-init/scripts/check_comments.py'; runpy.run_path(str(p), run_name='__main__') if p.is_file() else print('{}')\" --hook codex"
+          },
+          {
+            "type": "command",
+            "command": "python -B \".agents/hooks/stop_guard.py\" --host codex"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -B -c \"from pathlib import Path; import runpy; p = Path.home() / '.gemini/config/skills/dune-init/scripts/check_comments.py'; runpy.run_path(str(p), run_name='__main__') if p.is_file() else print('{}')\" --hook codex"
+          }
+        ]
+      }
+    ]
+  }
+}
