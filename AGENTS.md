@@ -6,7 +6,7 @@
 - **后端与局域网服务**：Node.js（`>= 20`，ESM，**零第三方 npm 依赖**），使用内置 `node:http`、`node:fs`、`node:sqlite`（`DatabaseSync` 只读模式）、SSE 增量推送。
 - **前端界面**：原生 HTML / CSS / ESM JS（`public/`），1:1 移植 Powertools 128 粒子 3D 状态球（`public/orb.js`），零前端构建步骤。
 - **桌面端宿主**：`.NET 10 + Microsoft.Web.WebView2` 单文件 WinForms 原生宿主（`desktop/WebViewHost/` → `Agy-Pulse.exe`），复用 Windows 10/11 系统自带 WebView2 Runtime，不依赖 Edge `--app` 浏览器窗口进程。
-- **设计基准**：Figma `peipei projects` → `experimental` 文件夹内设计稿（`IeAUfHMcb2PiULHG2r2qor`，含 `Components — All Tabs & States` 三级复用组件库）。
+- **设计基准**：内部 Figma 设计稿（已脱敏，含 `Components — All Tabs & States` 三级复用组件库）。
 
 ## 2. 目录结构
 - `bin/powertools-lan.mjs`：CLI 启动入口（支持 `--port`、`--host`、`--no-auth`、`--setup` 等）。
