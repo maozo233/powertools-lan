@@ -162,7 +162,6 @@ function playClickSound() {
   if (!ctx) return;
   try {
     const now = ctx.currentTime;
-    // Crisp tactile click (independent of alert sounds)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -184,7 +183,6 @@ function playCloseSound() {
   try {
     const now = ctx.currentTime;
 
-    // 1) Gentle light muted "tong" body (softer, less heavy bass)
     const osc = ctx.createOscillator();
     const bodyFilter = ctx.createBiquadFilter();
     const bodyGain = ctx.createGain();
@@ -207,7 +205,6 @@ function playCloseSound() {
     osc.start(now);
     osc.stop(now + 0.125);
 
-    // 2) Soft airy breath puff ("气声") blended smoothly over the muted body
     const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * 0.085));
     const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const data = buf.getChannelData(0);
@@ -235,7 +232,6 @@ function playCloseSound() {
   } catch {}
 }
 
-// Task alert chimes: controlled by the topbar bell toggle (never affects button click / close sounds)
 function playAlertTone(kind = 'complete', { forceTest = false } = {}) {
   if (!forceTest && !state.alertsEnabled) return;
   const ctx = unlockAudio();
@@ -338,7 +334,6 @@ function dismissWaitingToast(conversationId) {
   }, 390);
 }
 
-// Push-down Toast (reserved for task completion / error / persistent waiting-for-input alerts)
 function showToast(title, body = '', kind = 'complete', { persistent = false, conversationId = '' } = {}) {
   const stack = $('toast-stack');
   if (!stack) return null;
@@ -572,7 +567,6 @@ function runTopLeftColorSweep(applyDomFn) {
       return;
     } catch {}
   }
-  // Smooth CSS color easing fallback
   document.documentElement.classList.add('pt-color-transition');
   applyDomFn();
   clearTimeout(colorTransitionTimer);
@@ -659,7 +653,6 @@ function chooseMiniExitPosition() {
   const m = state.screenMargins || {};
   const NEED_SIDE = state.miniMode ? 90 : 48;
   const NEED_VERT = 48;
-  // Priority: right -> left -> top -> bottom (prefer horizontal sides so top/bottom status bars never crowd the card)
   if ((m.right ?? 200) >= NEED_SIDE) return 'right';
   if ((m.left ?? 200) >= NEED_SIDE) return 'left';
   if ((m.top ?? 200) >= NEED_VERT) return 'top';
@@ -680,10 +673,8 @@ function updateMiniExitBtn() {
     wrap.hidden = true;
     return;
   }
-  // In normal widget mode, hide Exit Mini button and show only Antigravity focus button on hover
   if (exitBtn) exitBtn.hidden = !state.miniMode;
 
-  // Assign dynamic cascade indices (--btn-idx: 0, 1, 2...) across all visible floating buttons
   let visIdx = 0;
   wrap.querySelectorAll('.mini-float-btn').forEach(b => {
     if (b.hidden) return;
@@ -696,7 +687,6 @@ function updateMiniExitBtn() {
     if (wrap.parentElement !== document.body) {
       document.body.appendChild(wrap);
     }
-    // Always align to the topmost visible element (Toast -> Active Tasks -> Task progress)
     let topmostTop = Infinity;
     const ts = $('toast-stack');
     if (ts) {
@@ -721,7 +711,6 @@ function updateMiniExitBtn() {
       wrap.style.removeProperty('--mini-exit-side-top');
     }
   } else {
-    // Normal widget mode: mount directly inside .topbar so it always moves in 1:1 lockstep with topbar
     const tb = document.querySelector('.topbar');
     if (tb && wrap.parentElement !== tb) {
       tb.appendChild(wrap);
@@ -752,7 +741,6 @@ function collapseAllMiniTabs() {
   state.activeTasksExpanded = false;
   state.toolsExpanded = false;
 
-  // Toggle classes in place without rebuilding innerHTML so the 380ms CSS grid collapse animation plays smoothly
   const bgBtn = $('bg-tasks-toggle');
   const bgWrap = $('bg-tasks-collapse');
   const bgTag = $('bg-tasks-tag');
@@ -802,12 +790,10 @@ function scheduleMiniAutoCollapse() {
   if (!state.miniMode) return;
   clearTimeout(miniAutoCollapseTimer);
   clearTimeout(miniIdleDimTimer);
-  // 2s: smoothly collapse expanded tabs
   miniAutoCollapseTimer = setTimeout(() => {
     if (!state.miniMode) return;
     collapseAllMiniTabs();
   }, 2000);
-  // 5s: smoothly dim & frost mini window (380ms transition)
   miniIdleDimTimer = setTimeout(() => {
     if (!state.miniMode) return;
     document.body.classList.add('pt-mini-inactive');
@@ -832,7 +818,6 @@ function runModeMorphTransition(toMini, commitFn) {
   clearTimeout(modeMorphInTimer);
   clearTimeout(modeMorphCleanTimer);
 
-  // Hide floating action buttons immediately so they never linger during morph
   const wrap = $('mini-float-actions');
   if (wrap) wrap.classList.remove('visible');
 
@@ -844,12 +829,10 @@ function runModeMorphTransition(toMini, commitFn) {
   shell.classList.add(outCls);
 
   modeMorphOutTimer = setTimeout(() => {
-    // Swap DOM & host geometry while completely transparent
     shell.classList.remove(outCls);
     shell.classList.add(inStartCls);
     commitFn();
 
-    // Wait briefly for host SetBounds + ZoomFactor swap, then glide into focus
     modeMorphInTimer = setTimeout(() => {
       void shell.offsetHeight;
       requestAnimationFrame(() => {
@@ -883,7 +866,6 @@ function enterMiniMode() {
     $('tab-progress')?.classList.add('active');
     $('tab-overview')?.classList.remove('active');
 
-    // Default: collapse all tabs to minimal size unless manually clicked
     state.progressExpanded = false;
     state.quotaExpanded = false;
     state.activeTasksExpanded = false;
@@ -894,7 +876,6 @@ function enterMiniMode() {
     renderBackgroundTasks();
     renderTaskProgressCard();
 
-    // Auto-enable always-on-top in mini mode
     if (!state.topMost) {
       state.topMost = true;
       renderPinBtn();
@@ -917,7 +898,6 @@ function syncTopbarMinWidth() {
       if (!tbLeft || !tbRight) return;
       const leftW = Math.ceil(tbLeft.scrollWidth);
       const rightW = Math.ceil(tbRight.scrollWidth);
-      // 96px app-shell horiz padding + 22px topbar padding/border + 16px breathing gap between left & right
       const minW = Math.max(472, leftW + rightW + 134);
       window.chrome.webview.postMessage({ type: 'setMinWidth', width: minW });
     } catch {}
@@ -943,7 +923,6 @@ function exitMiniMode() {
     renderBackgroundTasks();
     renderTaskProgressCard();
 
-    // Restore previous TopMost state
     state.topMost = Boolean(state.prevTopMostBeforeMini);
     renderPinBtn();
     try { window.chrome?.webview?.postMessage({ type: 'setTopMost', value: state.topMost }); } catch {}
@@ -972,7 +951,6 @@ function applyPowertoolsSettings({ skipSweep = false } = {}) {
   const speedPct = Math.max(25, Math.min(200, Number(s.sidebarRunningBeamSpeed) || 100));
   const hideSpinner = s.sidebarHideNativeSpinner !== false;
 
-  // Exact Powertools native-sidebar-monitor attributes & CSS variables
   root.setAttribute('data-agy-sb-palette', palette);
   root.setAttribute('data-agy-sb-style', beamStyle);
   root.setAttribute('data-agy-sb-hide-spinner', hideSpinner ? 'true' : 'false');
@@ -1081,7 +1059,6 @@ function renderChatRowHtml(c, beamEnabled, hideSpinner, { showProjectSub = false
   `;
 }
 
-// Antigravity-identical Project & Chat Sidebar Tree
 function renderSidebarProjects() {
   const listEl = $('session-list');
   if (!listEl) return;
@@ -1095,7 +1072,6 @@ function renderSidebarProjects() {
   const beamEnabled = state.settings?.sidebarRunningBeam !== false;
   const hideSpinner = state.settings?.sidebarHideNativeSpinner !== false;
 
-  // Pinned Conversations section at top (synced from Antigravity app_storage.json)
   let pinnedGroupHtml = '';
   const byId = new Map((state.sessions || []).map(s => [s.conversationId, s]));
   const pinnedList = (state.pinnedIds || []).map(id => byId.get(id)).filter(Boolean);
@@ -1117,7 +1093,6 @@ function renderSidebarProjects() {
     `;
   }
 
-  // Optional Powertools "Running" top group when sidebarRunningGroup is enabled
   let runningGroupHtml = '';
   if (state.settings?.sidebarRunningGroup) {
     const runningChats = (state.sessions || []).filter(s => s.isRunning);
@@ -1190,7 +1165,6 @@ function renderSidebarProjects() {
   });
 }
 
-// 1:1 aligned with Powertools native-panels.js orb headline, warning & collapsed badge logic
 function resolvePowertoolsProgressState(prog = {}, tasks = []) {
   const isEn = lang() === 'en';
   const text = (zh, en) => (isEn ? en : zh);
@@ -1299,7 +1273,6 @@ const STEP_ICON_FAIL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColo
 const STEP_ICON_SKIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8.5" opacity="0.55"/><line x1="6.5" y1="17.5" x2="17.5" y2="6.5" opacity="0.65"/></svg>`;
 const STEP_ICON_PEND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5" opacity="0.55"/></svg>`;
 
-// Strictly aligned with Powertools native Overview panel layout
 function renderTaskProgressCard() {
   const el = $('card-task-progress');
   if (!el) return;
@@ -1384,7 +1357,6 @@ function renderTaskProgressCard() {
     </div>
   ` : '';
 
-  // Compact Quota section inside card footer (collapsed: 1st pill = Gemini weekly, 2nd pill = Claude weekly)
   const qGroups = showOverviewQuota ? getVisibleQuotaGroups() : [];
   let minWeeklyPct = null;
   let minWeeklyBucket = null;
@@ -1626,7 +1598,6 @@ function renderTaskProgressCard() {
   }
 }
 
-// Screenshot 2: Quota Cards (Model family cards with Weekly + 5-hour side-by-side)
 function renderQuotaCards() {
   const wrap = $('quota-cards-wrap');
   if (!wrap) return;
@@ -1792,7 +1763,6 @@ function renderOverviewView() {
       }
     }, { passive: false });
 
-    // Press-and-drag horizontal scrolling on range-pills (with 5px threshold so click still switches range)
     let pillDrag = null;
     let suppressPillClickUntil = 0;
     pillsEl.addEventListener('pointerdown', e => {
@@ -1928,7 +1898,6 @@ function renderLanView() {
   const pushEl = $('card-lan-push');
   if (!shareEl || !pushEl) return;
   const info = state.localInfo;
-  // Use Chinese only when Powertools language is explicitly Chinese; English for all other languages
   const isZh = /^zh/i.test(String(state.settings?.language || ''));
   if (!info) {
     shareEl.innerHTML = `<div class="empty-hint">${escapeHtml(isZh ? '加载中…' : 'Loading…')}</div>`;
@@ -2068,7 +2037,6 @@ function collectInteractiveHitRects() {
   const vh = window.innerHeight || 0;
   if (vw <= 0 || vh <= 0) return [];
 
-  // Full-screen modal backdrop takes all input while open
   const pairModal = $('pair-modal');
   if (pairModal && !pairModal.hidden) {
     return [[0, 0, vw, vh]];
@@ -2147,7 +2115,6 @@ function collectInteractiveHitRects() {
       Math.min(vw, Math.round(c.r + padX)),
       Math.min(vh, Math.round(c.b + padY))
     ]);
-    // Bridge narrow vertical gap between stacked cards so hover never flickers while moving between cards
     if (i > 0) {
       const prev = colRects[i - 1];
       if (c.t > prev.b && c.t - prev.b <= 18) {
@@ -2161,8 +2128,6 @@ function collectInteractiveHitRects() {
     }
   }
 
-  // Floating action buttons: interactive ONLY while visible on hover (+ tight hover bridge to card)
-  // Measure wrapper container directly so the full button group is immediately clickable even mid-cascade animation
   const wrap = $('mini-float-actions');
   if (wrap && !wrap.hidden && wrap.classList.contains('visible')) {
     const wr = wrap.getBoundingClientRect();
@@ -2334,12 +2299,10 @@ function scheduleFitHeight(delayMs = 30, { forceAuto = false } = {}) {
     });
   };
   if (delayMs <= 0) {
-    // Immediate single-shot fit: hold intermediate ResizeObserver ticks until the 380ms CSS animation finishes
     holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + 420);
     runFit();
     return;
   }
-  // Peek immediately: if target height is meaningfully larger than current (and not mid-vanish/closing), expand once and hold
   if (Date.now() >= holdShrinkUntil) {
     try {
       const unclamped = computeUnclampedContentHeight();
@@ -2420,8 +2383,6 @@ function setView(viewName) {
   fromEl.classList.add('pt-view-vanish');
   holdShrinkUntil = Math.max(holdShrinkUntil, Date.now() + 260);
 
-  // When bottom-snapped and switching to a potentially taller tab (e.g. Progress -> Overview),
-  // pre-expand the transparent top canvas during the 240ms vanish so topbar stays put (0px jump) until FLIP glide runs
   const isSnapBottom = document.body.classList.contains('pt-snap-bottom') && !state.miniMode;
   if (isSnapBottom && window.chrome?.webview && next === 'overview') {
     const cap = userManualHeightCap != null
@@ -2534,7 +2495,6 @@ function openMobileSidebar() {
     document.body.classList.add('pt-sidebar-open');
     $('content-scroll')?.classList.add('pt-panel-vanished');
     if (isSnapBottom && tb) {
-      // Measure true final layout bottom of topbar before FLIP transform so gap is always exact 10px
       const tbRect = tb.getBoundingClientRect();
       document.documentElement.style.setProperty('--pt-sidebar-top', `${Math.round(tbRect.bottom + 10)}px`);
       glideTopbarByDelta(oldTop - tbRect.top);
@@ -2610,9 +2570,6 @@ function connectSse() {
         const curIsRunning = Boolean(activeMeta && (activeMeta.isRunning || activeMeta.status === 'running' || activeMeta.status === 'canceling'));
         const runningList = data.sessions.filter(x => x && (x.isRunning || x.status === 'running' || x.status === 'canceling'));
 
-        // Auto-switch to active task when:
-        // 1) A new task starts and current viewed task is not running
-        // 2) Currently viewed task just finished and another active task is running
         if (started.length > 0 && !curIsRunning) {
           autoTargetId = started[0].conversationId;
         } else if (finished.some(x => x.conversationId === state.activeSessionId) && runningList.length > 0) {
@@ -2648,7 +2605,6 @@ function connectSse() {
       const data = JSON.parse(ev.data);
       if (data.session && data.session.conversationId === state.activeSessionId) {
         state.activeSession = data.session;
-        // Mirror live active session phase/tasks/elapsed into state.sessions so Active Tasks stays 100% real-time
         const prog = data.session.progress;
         const match = (state.sessions || []).find(x => x.conversationId === data.session.conversationId);
         if (match && prog) {
@@ -3030,7 +2986,6 @@ function handleUpdateCheckResult(info) {
   showUpdateModal(info);
 }
 
-// Allow quick local visual preview in DevTools if needed
 window.__previewUpdateModal = (ver = '1.0.3') => showUpdateModal({
   currentVersion: '1.0.2',
   latestVersion: ver,
@@ -3083,7 +3038,6 @@ async function bootstrap() {
   }
 }
 
-// Local 1s smooth ticker for running elapsed, phase seconds, and Active Tasks rows
 setInterval(() => {
   const prog = state.activeSession?.progress;
   if (prog && ['running', 'canceling'].includes(prog.status)) {
@@ -3215,7 +3169,6 @@ $('mini-focus-agy-btn')?.addEventListener('click', () => {
   } catch {}
 });
 
-// Tactile click sound: dedicated open/close controls handle their own click vs muffled "tong" sound
 const SELF_SOUND_SELECTOR = '#window-close-btn, #sidebar-open-btn, #sidebar-close-btn, #pin-btn, #mini-btn, #mini-exit-btn, #mini-focus-agy-btn, #notify-btn, #tp-progress-toggle, #tp-quota-toggle, #tp-tools-toggle, #bg-tasks-toggle, .proj-header, #update-close-btn, #update-later-btn, #update-skip-btn, #update-now-btn';
 document.addEventListener('pointerdown', e => {
   unlockAudio();
@@ -3231,7 +3184,6 @@ document.addEventListener('click', e => {
   }
 });
 
-// Close dropdown sidebar on Escape
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if ($('update-toast-slot')) closeUpdateModal();
@@ -3240,19 +3192,16 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// Frameless transparent floating desktop widget mode (WebView2 host)
 if (typeof window !== 'undefined' && window.chrome?.webview) {
   document.documentElement.classList.add('pt-desktop-widget');
   document.body.classList.add('pt-desktop-widget');
 
-  // Disable browser right-click context menu on widget surface
   document.addEventListener('contextmenu', e => {
     if (!e.target?.closest?.('input, textarea, .lan-url-box')) {
       e.preventDefault();
     }
   });
 
-  // Sync TopMost state, screen margins, and window restore animation from host
   window.chrome.webview.addEventListener('message', ev => {
     const msg = ev?.data;
     if (!msg || typeof msg !== 'object') return;
@@ -3300,7 +3249,6 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
       }
       manualResizeActive = false;
       updateScrollFadeMasks();
-      // Immediately trim any excess transparent height if window is taller than real visible content
       scheduleFitHeight(0);
       scheduleReportHitRects(true);
     } else if (msg.type === 'dragEnd') {
@@ -3335,7 +3283,6 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     window.chrome.webview.postMessage({ type: 'getScreenMargins' });
   } catch {}
 
-  // Mini mode hover presence & 2s auto-collapse on mouse leave / window blur
   const onPointerPresent = () => {
     if (!state.pointerInsideWindow) {
       state.pointerInsideWindow = true;
@@ -3356,7 +3303,6 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
   window.addEventListener('blur', onPointerAbsent);
   window.addEventListener('focus', () => cancelMiniAutoCollapse());
 
-  // Edge resize aligned directly to the visible card bounds (+ drag-anywhere on non-interactive areas)
   const GRIP_OUT = 7;
   const GRIP_IN = 5;
   function getVisibleCardBounds() {
@@ -3422,7 +3368,6 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
 
     const l = x >= left - GRIP_OUT && x <= left + GRIP_IN;
     const r = x >= right - GRIP_IN && x <= right + GRIP_OUT;
-    // Mini mode disallows vertical manual resizing (scrolls internally up to MINI_MAX_CSS_HEIGHT)
     const t = !state.miniMode && y >= top - GRIP_OUT && y <= top + GRIP_IN;
     const b = !state.miniMode && y >= bottom - GRIP_IN && y <= bottom + GRIP_OUT;
 
@@ -3436,7 +3381,6 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     if (b) return { dir: 15, cur: 'ns-resize' };
     return null;
   }
-  // Unified drag-vs-click threshold (5px drag slop) so pressing & dragging even on collapsible headers moves the window cleanly
   const DRAG_SLOP_PX = 5;
   let dragCandidate = null;
   let isHostDragging = false;
@@ -3503,13 +3447,11 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
       } catch {}
       return;
     }
-    // Allow drag-after-threshold anywhere except text inputs, selects, links, floating action buttons, and explicit no-drag controls
     if (e.target?.closest?.('input, select, textarea, a, .lan-url-box, .mini-float-btn, [data-no-drag]')) return;
     const isInteractiveToggle = Boolean(e.target?.closest?.('.tp-head, .proj-header, button, [role="button"]'));
     dragCandidate = { x: e.clientX, y: e.clientY, dragged: false, slop: isInteractiveToggle ? 9 : DRAG_SLOP_PX };
   });
 
-  // Dynamic top/bottom alpha fade mask when content is clipped by a smaller window height
   function updateScrollFadeMasks() {
     const sc = $('content-scroll');
     if (!sc) return;
@@ -3532,7 +3474,6 @@ if (typeof window !== 'undefined' && window.chrome?.webview) {
     }
   }, { passive: true });
 
-  // Auto-fit window height dynamically as content changes (do NOT observe content-scroll here)
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(() => {
       scheduleFitHeight(80);
@@ -3563,7 +3504,6 @@ window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change'
   if (state.theme === 'auto') applyTheme();
 });
 
-// Half-distance eased smooth vertical wheel scrolling across the app
 (() => {
   const smoothers = new WeakMap();
   function attachSmoothWheel(el) {

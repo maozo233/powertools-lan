@@ -260,7 +260,6 @@ namespace PowertoolsLan
                 return true;
             }
 
-            // Antigravity is running (e.g. hidden in tray / background): trigger Electron single-instance wake-up
             if (!string.IsNullOrEmpty(runningExePath) && File.Exists(runningExePath))
             {
                 try
@@ -443,7 +442,6 @@ namespace PowertoolsLan
                 g.Clear(Color.Transparent);
 
                 float unit = size / 32.0f;
-                // Rounded tile backdrop matching Figma 12:12 Tray (White) & Tray (Black)
                 Color tileBg = isLightTaskbar ? Color.FromArgb(255, 243, 244, 246) : Color.FromArgb(255, 24, 24, 27);
                 Color tileBorder = isLightTaskbar ? Color.FromArgb(42, 24, 24, 27) : Color.FromArgb(34, 255, 255, 255);
                 using (var bgPath = new GraphicsPath())
@@ -460,21 +458,18 @@ namespace PowertoolsLan
                         g.DrawPath(borderPen, bgPath);
                 }
 
-                // Exact 1:1 App Logo geometry from public/favicon.svg (110x110 -> size)
                 Color stroke = isLightTaskbar ? Color.FromArgb(255, 24, 24, 27) : Color.White;
                 float strokeW = (isLightTaskbar ? 1.85f : 1.95f) * unit;
                 float s = size / 110.0f;
 
                 using (var pen = new Pen(stroke, strokeW) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
                 {
-                    // 1. Top arch: M32 37.625 C47.5 30.125 63 30.125 78.5 37.625
                     using (var p1 = new GraphicsPath())
                     {
                         p1.AddBezier(32f * s, 37.625f * s, 47.5f * s, 30.125f * s, 63f * s, 30.125f * s, 78.5f * s, 37.625f * s);
                         g.DrawPath(pen, p1);
                     }
 
-                    // 2. Middle chevron: M35 55.7 L50.75 46.3 C53.75 44.5667 56.75 44.5667 59.75 46.3 L75.5 55.7
                     using (var p2 = new GraphicsPath())
                     {
                         p2.AddLine(35f * s, 55.7f * s, 50.75f * s, 46.3f * s);
@@ -483,10 +478,6 @@ namespace PowertoolsLan
                         g.DrawPath(pen, p2);
                     }
 
-                    // 3. Open-notch triangle A:
-                    // M57.7683 77 H40.3783 C38.0933 77 37.4548 76.4155 38.4629 75.2466 L53.9878 61.6575
-                    // C54.9959 60.7808 56.0041 60.7808 57.0122 61.6575 L72.5371 75.2466
-                    // C73.5452 76.4155 72.9067 77 70.6217 77 H69.1095
                     using (var p3 = new GraphicsPath())
                     {
                         p3.AddLine(57.7683f * s, 77f * s, 40.3783f * s, 77f * s);
@@ -740,7 +731,6 @@ namespace PowertoolsLan
             catch { }
         }
 
-        // Custom host drag & smooth edge snap/bounce
         private System.Windows.Forms.Timer _dragTimer;
         private System.Windows.Forms.Timer _bounceTimer;
         private System.Windows.Forms.Timer _hitTestTimer;
@@ -889,17 +879,13 @@ namespace PowertoolsLan
             int centerY = y + height / 2;
             var wa = Screen.FromPoint(new Point(centerX, centerY)).WorkingArea;
 
-            // Consistent 10px logical breathing gap from all four screen working-area edges
             int edgeGap = (int)Math.Round(10.0 * scale);
 
-            // Top: allow transparent perimeter to cross WorkingArea.Top by up to 48px logical (only keep visible card >= wa.Top + edgeGap)
             int maxTopOverflow = Math.Min(padT, (int)Math.Round(48.0 * scale));
             minY = wa.Top + edgeGap - maxTopOverflow;
-            // Bottom: keep visible card bottom <= wa.Bottom - edgeGap (respects Windows taskbar / Start Menu)
             maxY = wa.Bottom - edgeGap - height + padB;
             if (maxY < minY) maxY = minY;
 
-            // Left / Right: keep visible card inside WorkingArea horizontal bounds
             minX = wa.Left + edgeGap - padL;
             maxX = wa.Right - edgeGap - width + padR;
             if (maxX < minX) maxX = minX;
@@ -974,7 +960,6 @@ namespace PowertoolsLan
             int cx = Math.Max(minX, Math.Min(maxX, Left));
             int cy = Math.Max(minY, Math.Min(maxY, Top));
 
-            // Magnetic edge snapping within 28px logical threshold on each axis independently (supports edges & corners)
             int snapThreshold = (int)Math.Round(28.0 * scale);
 
             int distL = Math.Abs(cx - minX);
@@ -1029,7 +1014,6 @@ namespace PowertoolsLan
                 {
                     double elapsed = Environment.TickCount64 - _bounceStartTick;
                     double t = Math.Min(1.0, elapsed / BounceDurationMs);
-                    // Cubic ease-out
                     double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
                     int nx = (int)Math.Round(_bounceStart.X + (_bounceTarget.X - _bounceStart.X) * ease);
                     int ny = (int)Math.Round(_bounceStart.Y + (_bounceTarget.Y - _bounceStart.Y) * ease);
@@ -1159,7 +1143,6 @@ namespace PowertoolsLan
             int nextX, nextY, nextW, nextH;
             if (enable)
             {
-                // Snapshot full normal window bounds before shrinking into mini mode
                 _normalBoundsBeforeMini = new Rectangle(Left, Top, Width, Height);
                 _miniMode = true;
                 _miniCollapsedBounds = null;
@@ -1167,12 +1150,10 @@ namespace PowertoolsLan
                 _miniDraggedWhileExpanded = false;
                 _miniDraggedSinceEnter = false;
 
-                // Shrink horizontally to compact width (264px card + 92px*2 transparent sides = 448px logical)
                 MinimumSize = new Size(GetMinWidthPhys(true), 110);
                 nextW = Math.Max(MinimumSize.Width, (int)Math.Round(448.0 * scale));
                 nextH = Height;
 
-                // Align to nearest horizontal edge (if closer to right edge, keep right card border aligned)
                 double normScale = GetEffectiveScale(false);
                 double miniScale = GetEffectiveScale(true);
                 int oldPadL = (int)Math.Round(48.0 * normScale);
@@ -1198,7 +1179,6 @@ namespace PowertoolsLan
                 _miniDraggedWhileExpanded = false;
                 _miniDraggedSinceEnter = false;
 
-                // Restore full normal window width & height (never narrower than topbar minimum width)
                 double normScale = GetEffectiveScale(false);
                 double miniScale = GetEffectiveScale(true);
                 int normalMinW = GetMinWidthPhys(false);
@@ -1213,7 +1193,6 @@ namespace PowertoolsLan
 
                 if (!wasDraggedInMini && _normalBoundsBeforeMini.HasValue)
                 {
-                    // Exact pixel-accurate anchor restore when user did not drag the mini window
                     nextX = _normalBoundsBeforeMini.Value.X;
                     nextY = _normalBoundsBeforeMini.Value.Y;
                 }
@@ -1237,8 +1216,6 @@ namespace PowertoolsLan
 
             Point clamped = ComputeAnchoredLocation(nextX, nextY, nextW, nextH);
 
-            // Toggle taskbar + Alt+Tab visibility via Win32 WS_EX_TOOLWINDOW without touching WinForms ShowInTaskbar
-            // (ShowInTaskbar recreates the HWND and corrupts WebView2 DWM alpha transparency causing white strips)
             NativeDwm.ShowWindow(Handle, NativeDwm.SW_HIDE);
             NativeDwm.SetHideFromAltTab(Handle, enable);
             try { if (_webView != null) _webView.ZoomFactor = enable ? 1.0 : NormalModeZoom; } catch { }
@@ -1343,7 +1320,6 @@ namespace PowertoolsLan
                     if ((wp.flags & SWP_NOMOVE) == 0)
                     {
                         var wa = Screen.FromHandle(Handle).WorkingArea;
-                        // Prevent Windows shell / top status-bar apps from pushing our transparent top perimeter down below WorkingArea.Top
                         if ((_snapV == SnapV.Top || Top < wa.Top) && wp.y > Top && wp.y <= wa.Top + 96)
                         {
                             wp.y = Top;
@@ -1379,7 +1355,6 @@ namespace PowertoolsLan
                     if (curH > maxH)
                     {
                         int edge = m.WParam.ToInt32();
-                        // WMSZ_TOP (3), WMSZ_TOPLEFT (4), WMSZ_TOPRIGHT (5)
                         if (edge == 3 || edge == 4 || edge == 5)
                             rect.Top = rect.Bottom - maxH;
                         else
@@ -1710,7 +1685,6 @@ namespace PowertoolsLan
 
                             if (!_miniWasExpanded && miniExpanded)
                             {
-                                // Snapshot exact pre-expand position and size before expanding
                                 _miniCollapsedBounds = new Rectangle(Left, Top, Width, Height);
                                 _miniWasExpanded = true;
                                 _miniDraggedWhileExpanded = false;
@@ -1726,7 +1700,6 @@ namespace PowertoolsLan
 
                             if (_snapV == SnapV.Top || _snapV == SnapV.Bottom)
                             {
-                                // Snapped vertically: ComputeAnchoredLocation keeps the snapped top/bottom edge locked automatically
                                 if (!miniExpanded && _miniCollapsedBounds.HasValue)
                                 {
                                     nextW = _miniCollapsedBounds.Value.Width;
@@ -1734,7 +1707,6 @@ namespace PowertoolsLan
                             }
                             else if (!miniExpanded && _miniCollapsedBounds.HasValue)
                             {
-                                // Free-floating: restore pre-expand anchor cleanly
                                 var anchor = _miniCollapsedBounds.Value;
                                 nextX = anchor.X;
                                 nextW = anchor.Width;
@@ -1753,7 +1725,6 @@ namespace PowertoolsLan
                             }
                             else if (miniExpanded)
                             {
-                                // Free-floating near bottom edge: expand upward keeping bottom anchored
                                 if ((targetH > Height || targetH < Height) && availBottom < availTop && availBottom < 80.0)
                                 {
                                     nextY = Bottom - targetH;
@@ -1972,7 +1943,6 @@ namespace PowertoolsLan
                 PostUpdateStatus("extracting", 100);
                 ZipFile.ExtractToDirectory(zipPath, extractDir, true);
 
-                // Resolve root directory inside extracted zip (supports flat or single-folder zip)
                 string srcRoot = extractDir;
                 if (!File.Exists(Path.Combine(srcRoot, "Agy-Pulse.exe")))
                 {
@@ -2083,7 +2053,7 @@ namespace PowertoolsLan
         private readonly bool _isDark;
         private readonly System.Windows.Forms.Timer _animTimer;
         private long _showTick;
-        private int _phase; // 0 = fade-in, 1 = hold, 2 = fade-out
+        private int _phase;
 
         protected override bool ShowWithoutActivation => true;
 
@@ -2092,7 +2062,7 @@ namespace PowertoolsLan
             get
             {
                 var cp = base.CreateParams;
-                cp.ExStyle |= 0x00000080 | 0x08000000; // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+                cp.ExStyle |= 0x00000080 | 0x08000000;
                 return cp;
             }
         }

@@ -43,7 +43,6 @@ if ($Sign) {
   Write-Host "Signing $outExe with SHA-256 Authenticode..."
   $sig = Set-AuthenticodeSignature -FilePath $outExe -Certificate $cert -HashAlgorithm SHA256 -TimestampServer "http://timestamp.digicert.com"
   if ($sig.Status -eq "UnknownError") {
-    # Fallback without external timestamp if offline
     $sig = Set-AuthenticodeSignature -FilePath $outExe -Certificate $cert -HashAlgorithm SHA256
   }
   Write-Host ("Signature Status=" + $sig.Status + " Thumbprint=" + $cert.Thumbprint)

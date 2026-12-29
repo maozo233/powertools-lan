@@ -1,5 +1,3 @@
-// Zero-dependency ISO/IEC 18004 QR Code encoder (Byte mode, ECC Level L, Versions 1..10)
-// Includes proper MSB-first format bits, GF(256) Reed-Solomon, and 8-mask penalty selection.
 
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
@@ -49,8 +47,6 @@ function rsEncode(data, ecLen) {
   return res;
 }
 
-// ECC Level L specs for versions 1..10:
-// [totalCodewords, ecPerBlock, blocksG1, dataG1, blocksG2, dataG2, alignmentCenters]
 const VERSION_SPECS = [
   null,
   [26, 7, 1, 19, 0, 0, []],
@@ -85,7 +81,7 @@ function encodeData(bytes, version) {
     for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
   };
 
-  pushBits(0b0100, 4); // Byte mode
+  pushBits(0b0100, 4);
   pushBits(bytes.length, version <= 9 ? 8 : 16);
   for (const b of bytes) pushBits(b, 8);
 
@@ -138,7 +134,6 @@ function encodeData(bytes, version) {
 }
 
 function calcFormatBits(mask) {
-  // ECC Level L = 01
   const data = (0b01 << 3) | mask;
   let rem = data;
   for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
@@ -167,26 +162,20 @@ function maskCondition(mask, r, c) {
 
 function writeFormatInfo(grid, size, mask) {
   const fBits = calcFormatBits(mask);
-  const bit = idx => (fBits >>> (14 - idx)) & 1; // MSB-first: idx 0 is bit 14, idx 14 is bit 0
+  const bit = idx => (fBits >>> (14 - idx)) & 1;
 
-  // Copy 1: around top-left finder
-  // Horizontal (row 8, cols 0..5, 7, 8): bits 0..7
   for (let i = 0; i <= 5; i++) grid[8][i] = bit(i);
   grid[8][7] = bit(6);
   grid[8][8] = bit(7);
-  // Vertical (col 8, rows 7, 5..0): bits 8..14
   grid[7][8] = bit(8);
   for (let i = 0; i <= 5; i++) grid[5 - i][8] = bit(9 + i);
 
-  // Copy 2: bottom-left vertical (col 8, rows size-1..size-7) = bits 0..6
   for (let i = 0; i <= 6; i++) grid[size - 1 - i][8] = bit(i);
-  // Top-right horizontal (row 8, cols size-8..size-1) = bits 7..14
   for (let i = 0; i <= 7; i++) grid[8][size - 8 + i] = bit(7 + i);
 }
 
 function penaltyScore(grid, size) {
   let score = 0;
-  // Rule 1: adjacent runs of 5+
   for (let r = 0; r < size; r++) {
     let run = 1;
     for (let c = 1; c < size; c++) {
@@ -207,14 +196,12 @@ function penaltyScore(grid, size) {
       } else run = 1;
     }
   }
-  // Rule 2: 2x2 blocks
   for (let r = 0; r < size - 1; r++) {
     for (let c = 0; c < size - 1; c++) {
       const v = grid[r][c];
       if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) score += 3;
     }
   }
-  // Rule 4: dark ratio balance
   let dark = 0;
   for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (grid[r][c]) dark++;
   const pct = (dark * 100) / (size * size);
@@ -257,13 +244,11 @@ export function generateQrMatrix(text) {
   drawFinder(0, size - 7);
   drawFinder(size - 7, 0);
 
-  // Timing patterns
   for (let i = 8; i < size - 8; i++) {
     setFunc(6, i, i % 2 === 0);
     setFunc(i, 6, i % 2 === 0);
   }
 
-  // Alignment patterns
   const centers = VERSION_SPECS[version][6];
   for (const r of centers) {
     for (const c of centers) {
@@ -277,7 +262,6 @@ export function generateQrMatrix(text) {
     }
   }
 
-  // Reserve format info areas + fixed dark module
   for (let i = 0; i <= 8; i++) {
     if (i !== 6) {
       setFunc(8, i, 0);
@@ -290,7 +274,6 @@ export function generateQrMatrix(text) {
   }
   setFunc(size - 8, 8, 1);
 
-  // Version info for >= 7
   if (version >= 7) {
     const vBits = calcVersionBits(version);
     for (let i = 0; i < 18; i++) {
@@ -302,7 +285,6 @@ export function generateQrMatrix(text) {
     }
   }
 
-  // Place data + EC bits in zigzag columns
   let bitIdx = 0;
   const totalBits = codewords.length * 8;
   for (let right = size - 1; right >= 1; right -= 2) {
@@ -323,7 +305,6 @@ export function generateQrMatrix(text) {
     }
   }
 
-  // Evaluate all 8 masks and pick lowest penalty
   let bestGrid = null;
   let bestScore = Infinity;
   for (let mask = 0; mask < 8; mask++) {

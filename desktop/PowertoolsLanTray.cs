@@ -52,7 +52,6 @@ namespace PowertoolsLan
             {
                 if (!createdNew)
                 {
-                    // Already running: just open the local dashboard window
                     OpenAppWindow("http://127.0.0.1:18900");
                     return;
                 }
@@ -179,7 +178,6 @@ namespace PowertoolsLan
         private static void ApplyCaptionColorToAppWindows()
         {
             bool light = IsWindowsLightTheme();
-            // COLORREF is 0x00BBGGRR: Light #F8F9FB -> 0x00FBF9F8, Dark #121316 -> 0x00161312
             int captionColor = light ? 0x00FBF9F8 : 0x00161312;
             int textColor = light ? 0x001B1818 : 0x00F5F4F4;
             int darkMode = light ? 0 : 1;
@@ -194,9 +192,9 @@ namespace PowertoolsLan
                 {
                     try
                     {
-                        DwmSetWindowAttribute(hWnd, 20, ref darkMode, sizeof(int));     // DWMWA_USE_IMMERSIVE_DARK_MODE
-                        DwmSetWindowAttribute(hWnd, 35, ref captionColor, sizeof(int)); // DWMWA_CAPTION_COLOR
-                        DwmSetWindowAttribute(hWnd, 36, ref textColor, sizeof(int));    // DWMWA_TEXT_COLOR
+                        DwmSetWindowAttribute(hWnd, 20, ref darkMode, sizeof(int));
+                        DwmSetWindowAttribute(hWnd, 35, ref captionColor, sizeof(int));
+                        DwmSetWindowAttribute(hWnd, 36, ref textColor, sizeof(int));
                     }
                     catch { }
                 }
@@ -217,7 +215,6 @@ namespace PowertoolsLan
                 {
                     Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
                 }
-                // Apply DWM caption color once the Edge/Chrome app window appears
                 ThreadPool.QueueUserWorkItem(_ =>
                 {
                     for (int i = 0; i < 12; i++)

@@ -1,4 +1,3 @@
-// Zero-dependency push notifier for task completion (Bark / ntfy / Feishu / DingTalk / WeCom / generic Webhook)
 
 function detectChannel(rawUrl) {
   const u = String(rawUrl || '').trim();

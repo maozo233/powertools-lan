@@ -81,7 +81,6 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
     try {
       const { sessions, projects, pinnedIds } = bridge.getSessionsWithProjects();
 
-      // Server-side completion detection (drives Bark/ntfy push + Windows tray notifications even when UI is closed)
       for (const s of sessions) {
         const prev = prevSessionStatuses.get(s.conversationId);
         const cur = s.status;
@@ -118,7 +117,6 @@ export function createRealtimeHub(bridge, { pollIntervalMs = 700, getPushUrl = (
       }
     } catch {}
 
-    // Push per-client active session updates only when changed
     const detailCache = new Map();
     for (const client of clients) {
       const targetId = client.sessionId;

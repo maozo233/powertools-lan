@@ -84,7 +84,6 @@ function buildHeatmap53Weeks(requests, now = Date.now()) {
 
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
-  // Align end of grid to Saturday of the current week (Sunday=0 .. Saturday=6)
   const endDay = new Date(today);
   endDay.setDate(endDay.getDate() + (6 - endDay.getDay()));
 
@@ -191,11 +190,9 @@ export async function createPowertoolsBridge(config) {
   const resolvedAppDataDir = appDataDir || sessionParser.getAppDataDir();
   const resolvedPluginDataDir = pluginDataDir || join(resolvedAppDataDir, 'plugin_data', 'agy-powertools');
 
-  // Strictly read-only: only call .get() / .getRates(), NEVER .refresh()
   const pricingStore = pricingMod.createPricingStore(resolvedPluginDataDir);
   const fxStore = pricingMod.createExchangeRateStore(resolvedPluginDataDir);
 
-  // In-memory read-only caches (never flushed to Powertools plugin_data)
   const sessionCache = new Map();
   const dbEventsMemCache = new Map();
   const loadedDiskCacheStamp = new Map();
@@ -282,7 +279,6 @@ export async function createPowertoolsBridge(config) {
       };
     }
 
-    // Fallback to app_storage.json hubSurfaceBackgroundColor when themeMode is absent
     if (theme === 'auto' && !(userSettings && String(userSettings.themeMode || '').toUpperCase().includes('INHERIT'))) {
       if (existsSync(appStoragePath)) {
         const storageData = safeReadJson(appStoragePath);
@@ -378,7 +374,6 @@ export async function createPowertoolsBridge(config) {
       quotaCache = { stamp, value: rawList };
     }
 
-    // Group by id (e.g. email::gemini-weekly, email::gemini-5h)
     const byId = new Map();
     for (const entry of rawList) {
       if (!entry || typeof entry.id !== 'string' || !Number.isFinite(entry.resetTimeMs)) continue;
@@ -445,7 +440,6 @@ export async function createPowertoolsBridge(config) {
       a.bucketId.localeCompare(b.bucketId)
     );
 
-    // Group into Antigravity-style model family cards (Weekly + 5-hour side-by-side)
     const familyTitle = key => {
       if (key === 'gemini') return 'Gemini Models';
       if (key === 'claude') return 'Claude and GPT models';
@@ -468,8 +462,6 @@ export async function createPowertoolsBridge(config) {
       if (b.window === 'weekly' && !g.weekly) g.weekly = b;
       else if ((b.window === '5h' || b.window === 'daily') && !g.short) g.short = b;
     }
-    // Ensure both core Antigravity quota families (Gemini & Claude/GPT) appear when quota tracking is active
-    // (quota-samples.json only persists buckets once consumption occurs; untouched families remain at 100%)
     if (groupMap.size > 0) {
       for (const coreKey of ['gemini', 'claude']) {
         if (!groupMap.has(coreKey)) {
@@ -714,8 +706,6 @@ export async function createPowertoolsBridge(config) {
     const stamp = `${sessionFilesStamp(conversationId)}|${execKey}`;
     const cached = sessionCache.get(conversationId);
     const now = Date.now();
-    // On Windows, NTFS stat mtime/size for open WAL/transcript files can lag behind live writes.
-    // Re-parse running sessions at most every 800ms so phase text, tool timeline, and task steps stay fresh.
     if (cached && cached.stamp === stamp && (!isLiveRunning || (now - (cached.parsedAtMs || 0)) < 800)) {
       if (RUNNING_STATUSES.has(cached.data?.progress?.status)) {
         const latestTurn = cached.data.turns?.at(-1);
@@ -736,8 +726,6 @@ export async function createPowertoolsBridge(config) {
       appDataDir: resolvedAppDataDir
     });
 
-    // If Antigravity reports active running state and parser sees idle/thinking with no active tool,
-    // reflect waiting-model / connecting state accurately for the 3D particle orb.
     if (exec && data?.progress) {
       if (exec.status === 2 && !RUNNING_STATUSES.has(data.progress.status)) {
         data.progress.status = 'running';
@@ -800,7 +788,6 @@ export async function createPowertoolsBridge(config) {
           const ws = parseWorkspaceUri(uri);
           if (ws.path) {
             const norm = ws.path.toLowerCase();
-            // Prefer primary human-named project over lowercase automation slugs if multiple share a folder
             const existing = byPath.get(norm);
             const isSlug = /^[a-z0-9_-]+$/.test(name) && name.includes('-');
             if (!existing || (!isSlug && /^[a-z0-9_-]+$/.test(existing) && existing.includes('-'))) {
@@ -883,7 +870,6 @@ export async function createPowertoolsBridge(config) {
     }
 
     const enriched = baseList.map((item, idx) => {
-      // Parse recent or running sessions in full; keep older cold sessions lightweight
       const shouldParse = item.agyRunning || idx < 16;
       if (!shouldParse) {
         return {
@@ -962,7 +948,6 @@ export async function createPowertoolsBridge(config) {
       }
     });
 
-    // Build Antigravity-ordered project tree
     const projectMap = new Map();
     for (const s of enriched) {
       const key = s.isOutside ? 'outside-of-project' : s.projectId;
@@ -1074,7 +1059,6 @@ export async function createPowertoolsBridge(config) {
     };
   }
 
-  // Strictly read-only equivalent of analytics.usageDashboard()
   function readOnlyUsageDashboard({ maxAgeMs = 15000, settings = null } = {}) {
     const now = Date.now();
     const s = settings || getSettingsSnapshot().settings || {};
@@ -1144,7 +1128,6 @@ export async function createPowertoolsBridge(config) {
         }
       }
 
-      // Read-only load of archived usage history
       const archivePath = join(dataDir, 'plugin_data', 'agy-powertools', 'usage-history-cache.json');
       const archiveRecords = safeReadJson(archivePath);
       if (Array.isArray(archiveRecords)) {
@@ -1156,7 +1139,6 @@ export async function createPowertoolsBridge(config) {
       }
     }
 
-    // Read-only load of external ACP (T3 / Orca / External ACP) archived usage history
     if (usageOpts.includeT3Acp || usageOpts.includeOrcaAcp || usageOpts.includeExternalAcp) {
       const externalRoot = join(resolvedPluginDataDir, 'external');
       let extEntries = [];
@@ -1233,7 +1215,6 @@ export async function createPowertoolsBridge(config) {
     const cacheSavingsUsd = pricingMod.estimateCacheSavingsUsd(summary.requests, rates, { pricingMode });
     const heatmap = buildHeatmap53Weeks(pricedRequests, now);
 
-    // Background / running tasks across all conversations
     const { sessions } = getSessionsWithProjects();
     const backgroundTasks = sessions
       .filter(s => s.isRunning || s.status === 'running' || s.status === 'canceling')
@@ -1411,7 +1392,6 @@ export async function createPowertoolsBridge(config) {
       }
     } catch {}
 
-    // Safe fallback if Powertools source cannot be parsed
     const fallbackPaletteRules = Object.entries(defaultPalettes)
       .map(([k, cols]) => `html[data-agy-sb-palette="${k}"] [data-agy-sb-running="true"]{${formatStopVars(cols)}}`)
       .join('\n');

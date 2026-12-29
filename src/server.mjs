@@ -394,7 +394,6 @@ export async function startLanServer(bridge, config) {
     const isLocal = isLoopbackAddress(req.socket?.remoteAddress);
 
     try {
-      // QR auto-pair entry: GET /?token=<pairToken>
       if (pathname === '/' && searchParams.has('token')) {
         const token = searchParams.get('token') || '';
         if (!authEnabled || safeEqual(token, pairToken)) {
@@ -408,7 +407,6 @@ export async function startLanServer(bridge, config) {
         }
       }
 
-      // Pairing code endpoint
       if (pathname === '/api/auth/pair') {
         const code = (searchParams.get('code') || '').trim();
         if (!authEnabled || safeEqual(code, pairCode) || safeEqual(code, pairToken)) {
@@ -423,7 +421,6 @@ export async function startLanServer(bridge, config) {
         return;
       }
 
-      // Localhost-only console & control endpoints
       if (pathname === '/console' || pathname.startsWith('/api/local/')) {
         if (!isLocal) {
           sendJson(res, 403, { error: 'Localhost access only' });
@@ -522,7 +519,6 @@ export async function startLanServer(bridge, config) {
         return;
       }
 
-      // Protect data APIs for LAN clients
       if (pathname.startsWith('/api/')) {
         if (!isAuthorized(req)) {
           sendJson(res, 401, { error: 'PAIRING_REQUIRED' });

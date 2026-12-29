@@ -1,4 +1,3 @@
-// 1:1 port of Agy Powertools native 128-particle 3D ProgressOrb
 
 const ORB_SEARCH_RE = /search|read|view|grep|find|list|glob|browse|inspect|resource|fetch|web|doc|wiki|drive|outline|symbol|lookup|query/i;
 const ORB_CONNECT_RE = /subagent|swarm|agent|message|mcp|connect|sync|remote|ssh|quota|account|auth|login/i;
@@ -123,7 +122,6 @@ function orbParticleTarget(mode, i, t) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.2 + s.h3 * 6.283);
     return { x, y, z, a: 0.34 + pulse * 0.62, r: 0.6 + pulse * 0.34 };
   }
-  // connecting: 26 bright constellation nodes + faint atmospheric dust
   if (i < 26) {
     const phi = s.nodePhi + Math.sin(t * (0.24 + s.h1 * 0.3) + s.h2 * 6.283) * 0.22;
     const th = s.nodeTh + t * (0.28 + s.h3 * 0.26);

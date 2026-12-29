@@ -1,8 +1,4 @@
-﻿# Agy Powertools LAN Dashboard - Native Windows Tray Companion (Zero External Dependencies)
-# - Closes to system tray instead of exiting (right-click tray icon -> Exit to stop server)
-# - Renders crisp QR code with pairing token & 6-digit pair code
-# - Simple UI to change port, toggle pairing auth, switch LAN interface, and start/stop service
-
+﻿
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -12,7 +8,6 @@ $ProjectRoot = Split-Path -Parent $ScriptDir
 $EntryScript = Join-Path $ProjectRoot 'bin\powertools-lan.mjs'
 $ConfigPath = Join-Path $ProjectRoot 'powertools-lan.config.json'
 
-# Antigravity Dark Palette
 $ColBg      = [System.Drawing.Color]::FromArgb(17, 19, 23)
 $ColCard    = [System.Drawing.Color]::FromArgb(24, 27, 33)
 $ColCard2   = [System.Drawing.Color]::FromArgb(31, 35, 43)
@@ -29,7 +24,6 @@ $script:LocalInfo = $null
 $script:AllowExit = $false
 $script:BalloonShown = $false
 
-# Load saved port/auth if config exists
 if (Test-Path $ConfigPath) {
   try {
     $cfg = Get-Content $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -151,7 +145,6 @@ function Start-NodeServer([int]$port, [bool]$auth) {
   return $false
 }
 
-# Build Form
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Agy Powertools LAN"
 $form.Size = New-Object System.Drawing.Size(560, 420)
@@ -165,7 +158,6 @@ $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $appIcon = New-TrayIcon
 $form.Icon = $appIcon
 
-# Header
 $lblTitle = New-Object System.Windows.Forms.Label
 $lblTitle.Text = "Agy Powertools · LAN 看板控制"
 $lblTitle.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 13)
@@ -181,7 +173,6 @@ $lblStatus.Size = New-Object System.Drawing.Size(145, 22)
 $lblStatus.TextAlign = "MiddleRight"
 $form.Controls.Add($lblStatus)
 
-# QR PictureBox
 $picQr = New-Object System.Windows.Forms.PictureBox
 $picQr.Location = New-Object System.Drawing.Point(20, 58)
 $picQr.Size = New-Object System.Drawing.Size(216, 216)
@@ -189,7 +180,6 @@ $picQr.BackColor = [System.Drawing.Color]::White
 $picQr.SizeMode = "StretchImage"
 $form.Controls.Add($picQr)
 
-# Right Info Panel
 $lblIface = New-Object System.Windows.Forms.Label
 $lblIface.Text = "局域网网卡"
 $lblIface.ForeColor = $ColMuted
@@ -253,7 +243,6 @@ $btnOpen   = New-FlatBtn "本机打开看板" 254 254 136 $false
 $btnToggle = New-FlatBtn "停止服务"     398 254 136 $false
 $form.Controls.AddRange(@($btnCopy, $btnRotate, $btnOpen, $btnToggle))
 
-# Bottom Settings Bar
 $panelSet = New-Object System.Windows.Forms.Panel
 $panelSet.Location = New-Object System.Drawing.Point(20, 294)
 $panelSet.Size = New-Object System.Drawing.Size(514, 72)
@@ -383,7 +372,6 @@ $btnApply.Add_Click({
   Update-Ui
 })
 
-# System Tray Icon & Context Menu
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Icon = $appIcon
 $tray.Text = "Agy Powertools LAN (Read-Only)"
@@ -417,7 +405,6 @@ $tray.Add_DoubleClick({
   $form.Activate()
 })
 
-# Intercept Window Close -> Minimize to System Tray
 $form.Add_FormClosing({
   param($sender, $e)
   if (-not $script:AllowExit) {
